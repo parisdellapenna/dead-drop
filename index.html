@@ -354,7 +354,15 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 #pack-panel{display:flex;flex-direction:column;max-height:100%;box-sizing:border-box;width:min(950px,100%);container-type:inline-size;background:#141515;color:#fcf0d4;border:1px solid #675444;border-top:3px solid #ffb936;box-shadow:0 18px 80px #050100cc}
 #pack-banner,#pack-msg{flex-shrink:0;background:linear-gradient(100deg,#32271c,#1c1c1b);padding:12px 15px}
 #pack-banner,.bag-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#pack-title{font:850 clamp(20px,5cqw,31px)/1 var(--disp);text-transform:uppercase;letter-spacing:.03em;margin:0 0 5px}
+#stage.looting #pause{background:rgba(12,8,5,.26)}
+#stage.looting #pack-panel{background:rgba(18,19,19,.94)}
+.pack-heading{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-bottom:5px}
+#pack-title{font:850 clamp(20px,5cqw,31px)/1 var(--disp);text-transform:uppercase;letter-spacing:.03em;margin:0}
+#pack-live{display:inline-flex;align-items:center;gap:6px;color:#ffce73;font:750 12px/1.2 var(--font);text-transform:uppercase;letter-spacing:.09em;white-space:nowrap}
+#pack-live:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#stage #pack-panel.taking-damage{border-color:#ff6242;box-shadow:0 0 30px #b51a0a70}
+#pack-panel.taking-damage #pack-banner{background:linear-gradient(100deg,#7c2018,#2c1714)}
+#pack-panel.taking-damage :is(#pack-stats,#pack-live){color:#fff}
 #pack-stats{font-size:13px;color:#ecd2a4}
 #pack-msg{padding-block:10px;font-size:13px;color:#ffda87;border-top:1px solid #654822}
 #pack-panel button{border:1px solid #786752;background:#332c23;border-radius:4px;color:#f9ebd3;padding:8px 10px;cursor:pointer;touch-action:manipulation;min-height:34px;font:700 14px/1.18 var(--font)}
@@ -547,12 +555,12 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 </div>
 </div></div>
 <div id="pause" hidden role="dialog" aria-modal="true" aria-labelledby="pzt"><section id="pack-panel" hidden>
-<div id="pack-banner"><div><h2 id="pack-title">Field inventory</h2><div id="pack-stats"></div></div><button id="pack-return">Resume</button></div>
+<div id="pack-banner"><div><div class="pack-heading"><h2 id="pack-title">Field inventory</h2><span id="pack-live" role="status">Live raid</span></div><div id="pack-stats"></div></div><button id="pack-return">Close</button></div>
 <div id="pack-list"></div>
 <div id="pack-msg" role="status"></div>
 </section><div id="pz">
 <h2 id="pzt">Paused</h2>
-<p class="txt" id="pzn">The raid waits for you. Nothing moves until you resume.</p>
+<p class="txt" id="pzn">The raid is paused. Opening your backpack resumes the action.</p>
 <button id="pres">Resume</button><button id="coopRoom" hidden>Squad room</button><button id="pack-pause">Open backpack</button>
 <div class="opts" id="popts"></div>
 <p class="txt" id="pscr" hidden></p>
@@ -4066,7 +4074,7 @@ const DDFoley = (() => {
     }
   }
   function field(){
-    if(mode==='play'&&!PAUSE.on)scan(null,P);
+    if(mode==='play'&&!pauseMenuOpen())scan(null,P);
   }
   return {reset,play,field,scan,heat:()=>AC&&AC.currentTime<pressure,
     depth:()=>AC&&AC.currentTime-lastScan<.62?depth:0};
@@ -4565,7 +4573,7 @@ window.DDScore = (() => {
       hot = extracting = 0;
       return 'lobby';
     }
-    if (PAUSE.on) return '';
+    if (pauseMenuOpen()) return '';
     if (DDFoley.heat() || P.hurtT > 0 || T - P.lastShot < .23 || T - killT < .23) hot = now + 4.6;
     if (exitT > 0 || (P.left && P.y < 6 && EXITS.some(([x, z]) => Math.hypot(x-P.x,z-P.z) < 8))) extracting = now + .44;
     return now < extracting ? 'exit' : now < hot ? 'fight' : 'scout';
@@ -4744,7 +4752,7 @@ function meshDraw() {
 function meshStep() { if ((frameNo & 63) !== 0) return; for (const it of MESH_AT) if (it[3]) it[1][13] = surfY(it[3][0], it[3][1], it[1][13] + 1); }
 // the murmur of the stands, under everything: it rises and falls with the crowd
 let MBED = null;
-function bedSet() { try { if (!MBED && AC && AMaster) MBED = createMedinBed(AC, AMaster); if (MBED) MBED.set(mode === 'play' && !PAUSE.on ? .18 + .82 * CROWD.v : 0); } catch (e) { } }
+function bedSet() { try { if (!MBED && AC && AMaster) MBED = createMedinBed(AC, AMaster); if (MBED) MBED.set(mode === 'play' && !pauseMenuOpen() ? .18 + .82 * CROWD.v : 0); } catch (e) { } }
 function bedStop() { try { if (MBED) MBED.stop(); } catch (e) { } }
 
 // ===== the gate and the beacon: two meshes built in Blender by ChatGPT / Codex for this restyle, packed by tools/mesh2js.js =====
@@ -7504,7 +7512,7 @@ function playerStep(dt) {
   const lag=.010/Math.max(dt,.005),side=(P.vx*Math.cos(P.yaw)-P.vz*Math.sin(P.yaw));
   P.swx=damp(P.swx,clamp(tdx*lag+side*.00125,-.032,.032),17,dt);
   P.swy=damp(P.swy,clamp(tdy*lag-P.vy*.0008-P.dip*.054,-.03,.03),16,dt);
-  aimAssist(dt);
+  if (bag.open) AA.t = null; else aimAssist(dt);
   if (P.yaw > PI) P.yaw -= TAU; else if (P.yaw < -PI) P.yaw += TAU;
   // ---- movement ----
   let mx = IN.mx, mz = IN.mz; const ml0 = Math.hypot(mx, mz), ml = Math.min(1, ml0); if (ml0 > 1) { mx /= ml0; mz /= ml0; }
@@ -9144,7 +9152,10 @@ function drawStreaks() {
 const SET = { sens: clamp(+store.get('dd_sens', 1) || 1, .5, 2), msens: clamp(+store.get('dd_msens', store.get('dd_sens', 1)) || 1, .1, 3), adsm: clamp(+store.get('dd_adsm', 1) || 1, .5, 1.5),
   raw: store.get('dd_raw', '1') !== '0', minv: store.get('dd_minv', '0') === '1', wide: store.get('dd_wide', '1') === '1', turn: store.get('dd_turn', '0') === '1',
   pads: clamp(+store.get('dd_pads', 1) || 1, .5, 2), inv: store.get('dd_inv', '0') === '1', rum: store.get('dd_rum', '1') !== '0' };
-const PAUSE = { on: false, draw: 0, back: false };   // on: the raid is held still. draw: frames still to be drawn while it is. back: take the mouse again on resuming
+// Both dialogs own input and release the mouse. Only the solo pause menu holds time.
+const PAUSE = { on: false, draw: 0, back: false };
+const pauseMenuOpen = () => PAUSE.on && !bag.open;
+const raidHeld = () => pauseMenuOpen() && !TowerNet.active;
 const TOUCHY = (() => { try { return (navigator.maxTouchPoints | 0) > 0 || matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
 let mode = 'load', frameNo = 0, played = false;
 AA.lv = clamp(+store.get('dd_aa2', 1) | 0, 0, 2); AA.lvM = clamp(+store.get('dd_aam', 0) | 0, 0, 2);
@@ -9345,7 +9356,7 @@ function startRaid() {
 function endRaid(ok, why) {
   if (mode !== 'play') return;
   if(TowerNet.active&&!TowerNet.settling){if(!ok)TowerNet.down(why);return}
-  if (PAUSE.on) pauseSet(false);
+  if (PAUSE.on) { PAUSE.back = false; pauseSet(false); }
   finReset();
   resetFingers();mode = 'end'; stage.classList.remove('play'); SW.st = 0; SW.on = false; SW.man = false; swHeld = false; fireBtn = mouseL = mouseR = false; IN.fire[0] = IN.fire[1] = false; P.adsOn = false; AA.t = null;
   // what the raid came to: out alive, the cash and the guns you carry are banked; down, the kit you took in is gone
@@ -9742,7 +9753,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return; K[e.code] = 1; setInput('kbm'); soundGo(); if (mode !== 'play') return;
   if (e.code==='Tab'||e.code==='KeyI') {e.preventDefault(); bagToggle();return}
   if(bag.open&&e.code==='Escape'){pauseSet(false);return}
-  if (e.code === 'KeyP') { pauseSet(!PAUSE.on); return; }
+  if (e.code === 'KeyP') { pauseSet(!pauseMenuOpen()); return; }
   if (e.code === 'Escape') { pauseSet(true); return; }   // Escape also lets go of the mouse, so it only ever pauses
   if (PAUSE.on) return;
   switch (e.code) {
@@ -9789,16 +9800,29 @@ function inputMap(dt) {
   if (crDown) { crT += dt; if (crT >= .3) { crDown = false; IN.proneP = true; } }
   padPlay(dt, dual);
 }
-// ---- pause: the raid is held still (there is nobody else in it yet), with the settings to hand ----
-function pauseSet(on) {
-  on = !!on && mode === 'play'; if (on === PAUSE.on) return;
-  if(!on)closeBagView();
-  disarm(); PAUSE.on = on; PAUSE.draw = 2; if (on) crowdHush(); $('pause').hidden = !on; stage.classList.toggle('held', on);
+// Switching from the pack to settings must also work after a tab loses focus.
+function pauseSet(on, forPack = false) {
+  on = !!on && mode === 'play';
+  forPack = on && forPack;
+  const wasOpen = PAUSE.on;
+  if (on === wasOpen && bag.open === forPack) return;
+  if (!forPack) closeBagView();
+  else bag.open = true;
+  disarm(); PAUSE.on = on; PAUSE.draw = 2;
+  if (pauseMenuOpen()) crowdHush();
+  $('pause').hidden = !on;
+  stage.classList.toggle('held', raidHeld());
+  stage.classList.toggle('looting', forPack);
   // nothing stays pressed across a pause
   resetFingers();mouseL=mouseR=false;hookUp(); for (const k in K) K[k] = 0;
-  IN.fire[0] = IN.fire[1] = false; IN.lx = IN.ly = IN.mlx = IN.mly = 0; mPrev = 0;
+  TowerNet.neutral(); mPrev = 0;
+  // Consume the controller press that opened or closed the menu before play resumes.
+  PAD.dn.fill(0); PAD.xT = PAD.cr = -1;
+  if (forPack) { P.adsOn = false; AA.t = null; }
   if (on) {
-    PAUSE.back = false; if (document.pointerLockElement === look) { PAUSE.back = true; try { document.exitPointerLock(); } catch (e) { } }
+    if (!wasOpen) PAUSE.back = false;
+    if (document.pointerLockElement === look) { PAUSE.back = true; try { document.exitPointerLock(); } catch (e) { } }
+    if (forPack) return;
     optSync(); padTexts(); $('pz').scrollTop = 0; sfx('ui');
     try { $('pres').focus({ preventScroll: true }); } catch (e) { }
   } else {
@@ -9877,9 +9901,9 @@ function optInit() {
 }
 // ---- frame ----
 function fxFrame(dt) {
-  if (mode === 'play' || mode === 'end') impactStep(PAUSE.on || frozen ? 0 : dt);
+  if (mode === 'play' || mode === 'end') impactStep(raidHeld() || frozen ? 0 : dt);
   CROWD.v = Math.max(0, CROWD.v - dt * .22);   // the stands settle again
-  if (mode === 'play' && !PAUSE.on) { bedSet(); meshStep(); }
+  if (mode === 'play' && !pauseMenuOpen()) { bedSet(); meshStep(); }
   debrisStep(dt); partsStep(dt); tracersStep(dt); beamsStep(dt); embers(dt);
   if (flashT > 0) { flashT -= dt; const k = Math.max(0, flashT / flashDur); LIGHT.plC[0] = flashB[0] * k; LIGHT.plC[1] = flashB[1] * k; LIGHT.plC[2] = flashB[2] * k; }
   else LIGHT.plC[0] = LIGHT.plC[1] = LIGHT.plC[2] = 0;
@@ -9892,12 +9916,13 @@ function drawActors() {
   }
 }
 function playStep(dt) {
+  if (raidHeld()) return;
   const net=TowerNet.active;
   if(net&&TowerNet.stalled()){if(TowerNet.running())camUpdate();return}
   P.raidT=net&&!TowerNet.host?TowerNet.clock(P.raidT+dt):P.raidT+dt;
   if(net)TowerNet.before(dt);
   if(P.alive){
-    if(net&&TowerNet.busy())TowerNet.neutral();else inputMap(dt);
+    if(bag.open||(net&&TowerNet.busy()))TowerNet.neutral();else inputMap(dt);
     if(!FIN.on&&IN.knifeP&&meleeTry())IN.knifeP=false;
     if(FIN.on)finStep(dt);else playerStep(dt);
     meleeStep(dt);
@@ -9905,11 +9930,12 @@ function playStep(dt) {
     if(mode==='play')raidStep(dt);
     IN.pickP=false;
   }else if(net)raidClock(dt);
-  if((!net&&PAUSE.on)||mode!=='play')return;
+  if(raidHeld()||mode!=='play')return;
   if(!net||TowerNet.host)aiStep(dt);else CoopFoes.step(dt);
   DDAudio.field();projStep(dt);pickupsStep(dt);
   structureStep(dt);navStep(40);
   if(net){CoopHits.step(dt);CoopLoot.step(dt);TowerNet.after(dt);if(mode!=='play')return}
+  if(bag.open)liveBagStep(dt);
   if(P.alive){playerCam(dt);if(FIN.on)finCam()}else if(net)TowerNet.spectate();
 }
 let last = 0, frozen = false, camFix = null, paused = false;   // frozen: a test hook holds the simulation still while frames keep drawing; paused: no frames at all
@@ -9918,17 +9944,17 @@ function frame(now) {
   let raw = (now - last) / 1000; last = now; if (!(raw > 0)) raw = .016; if (raw > .25) raw = .25;
   const squads=$('sqPop'),blocked=!!$('fspace')||!!(squads&&!squads.hidden);
   if(stage.inert!==blocked)stage.inert=blocked;
-  if (!paused&&(!blocked||TowerNet.running())) { if (!PAUSE.on) pace(raw); tick(raw); }
+  if (!paused&&(!blocked||TowerNet.running())) { if (!raidHeld()) pace(raw); tick(raw); }
 }
 function tick(raw) {
   let dt = Math.min(raw, .05);
   padPoll(dt);
   if (mode !== 'play') { if (PAUSE.on) pauseSet(false); }
-  else if (PAD.dn[9]) { pauseSet(!PAUSE.on); PAD.dn.fill(0); }   // Menu, Options or +: pause, and back
+  else if (PAD.dn[9]) { pauseSet(!pauseMenuOpen()); PAD.dn.fill(0); }
   else if (PAD.lost) pauseSet(true);   // the controller in use went away
   PAD.lost = false;
   if ((PAUSE.on || mode !== 'play')&&!TowerNet.covered()) padMenu(dt);   // in the lobby and on the pause screen the controller works the buttons
-  const hold = PAUSE.on&&!TowerNet.active;
+  const hold = raidHeld();
   if (hold) { if (PAUSE.draw <= 0) return; PAUSE.draw--; dt = 1e-5; }   // held: nothing moves, and nothing is drawn again unless the picture was lost
   DT = dt; T += dt; frameNo++;
   const tA = performance.now();
@@ -10287,7 +10313,7 @@ function padTexts() {
 
 // Field inventory. The four ready slots are separate from the 16-unit pack.
 // Every item belongs to exactly one location. Consumables sell on extraction.
-const bag={open:false,items:[],limit:16,near:null,notice:'',heavy:0,clock:0};
+const bag={open:false,items:[],limit:16,near:null,notice:'',heavy:0,clock:0,view:[],refresh:0};
 const medinSupplies={
  wrap:['Trauma wrap',1,45,'Heal 45 HP','pulse'],
  plate:['Armor plate',2,100,'Gain 35 shield','armor'],
@@ -10458,12 +10484,13 @@ function bagBank(raid){
 }
 function closeBagView(){
   bag.open=false;$('pack-panel').hidden=true;$('pz').hidden=false;
+  bag.view=[];bag.refresh=0;
   $('pause').setAttribute('aria-labelledby','pzt')
 }
 function openBag(){
   if(mode!=='play'||!P.inv||!P.alive||FIN.on)return;
-  if(!PAUSE.on)pauseSet(true);
-  bag.open=true;bag.notice='';$('pz').hidden=true;$('pack-panel').hidden=false;
+  pauseSet(true,true);
+  bag.notice='';$('pz').hidden=true;$('pack-panel').hidden=false;
   $('pause').setAttribute('aria-labelledby','pack-title');
   CoopLoot.kit();
   let fresh=false;for(const c of nearbyCases())if(!c.open){c.open=true;fresh=true;CoopLoot.open(c)}
@@ -10485,14 +10512,35 @@ function bagMark(o){
   s.innerHTML='<svg viewBox="0 0 40 32" fill="currentColor" width="100%" height="100%"><path d="'+shape+'"/></svg>';
   return s;
 }
-function renderBag(){
-  const list=$('pack-list'),scroll=list.scrollTop,near=nearbyCases(),ground=nearbyGuns(),used=packSize();
+// Preserve scroll position, focus and in-progress taps while the raid advances.
+// Only a change to the visible items or a weapon's state needs new buttons.
+function bagRows(near,ground){
+  const values=[P.knives,...P.hand,...bag.items];
+  for(const w of P.inv)values.push(w,w?.mag,w?.res);
+  for(const c of near)values.push(c,...c.items);
+  return values.concat(ground);
+}
+function liveBagStep(dt){
+  if(!bag.open||!P.inv||!P.alive)return;
+  const hit=P.hurtT>0;
+  if(hit!==$('pack-panel').classList.contains('taking-damage'))bagStatus();
+  if((bag.refresh-=dt)>0)return;
+  bag.refresh=.1;
+  const near=nearbyCases(),ground=nearbyGuns(),rows=bagRows(near,ground);
+  if(rows.length!==bag.view.length||rows.some((item,i)=>item!==bag.view[i]))renderBag(near,ground);
+  else bagStatus();
+}
+function renderBag(near=nearbyCases(),ground=nearbyGuns()){
+  const list=$('pack-list'),scroll=list.scrollTop,used=packSize();
+  bag.view=bagRows(near,ground);
   const left=mk('div','bag-column'),right=mk('div','bag-column');
   list.textContent='';list.append(left,right);
   const el=(tag,c,t)=>mk(tag,c,t);
   const btn=(parent,label,run,hot=false)=>{
     const b=el('button',hot?'take-item':'',label);
-    b.onclick=()=>{const result=run();bag.notice=typeof result==='string'?result:'';
+    b.onclick=()=>{
+      if(!bag.open||!P.alive||!P.inv||mode!=='play')return;
+      const result=run();bag.notice=typeof result==='string'?result:'';
       window.DDScore?.pack();bagUpdate();renderBag()};
     parent.append(b);return b
   };
@@ -10508,18 +10556,27 @@ function renderBag(){
   const head=(parent,label,extra)=>{
     const h=el('div','bag-head');h.append(el('h3','',label),el('span','',extra));parent.append(h);
   };
+  // A collapsing floor can put a case out of reach between pointer down and up.
+  const reachable=(src,o)=>{
+    if(src===bag.items)return true;
+    if(src===pickups)return pickups.includes(o)&&o.t>=.5&&nearItem(o,2.9);
+    const c=caches.find(c=>c.items===src);
+    return !!c&&nearItem(c,2.9);
+  };
   const offer=(parent,o,src)=>{
     const a=row(parent,o),inBag=src===bag.items;
-    if(!inBag)btn(a,o.item==='cash'?'Take':'Pack +'+packCost(o),()=>bagTake(o,src)?'Collected':'Pack full. Stow less or equip directly.',true);
+    const act=fn=>()=>src.includes(o)&&reachable(src,o)?fn():'Item no longer within reach.';
+    if(!inBag)btn(a,o.item==='cash'?'Take':'Pack +'+packCost(o),act(()=>bagTake(o,src)?'Collected':'Pack full. Stow less or equip directly.'),true);
     if(o.d){
       for(const n of o.d.c===0?[0,1]:[2,3])
-        btn(a,'→ '+(n+1),()=>bagEquip(o,src,n)?'Equipped in slot '+(n+1):'No space for the displaced weapon.',inBag);
+        btn(a,'→ '+(n+1),act(()=>bagEquip(o,src,n)?'Equipped in slot '+(n+1):'No space for the displaced weapon.'),inBag);
     }else if(inBag&&['wrap','plate','ammo'].includes(o.item)){
       btn(a,'Use',()=>bagUse(o)?'Used '+medinSupplies[o.item][0]:'Already full or no weapon in hand.',true);
     }
     if(inBag)btn(a,'Drop',()=>bagDrop(o));
   };
   const grab=(arr,items)=>{
+    if(!reachable(arr))return 'Case no longer within reach.';
     let n=0;
     for(const o of items.slice())if(bagTake(o,arr))n++;
     return n?'Collected '+n+' items.':'Pack full. Equip or drop an item first.'
@@ -10556,8 +10613,10 @@ function renderBag(){
   list.scrollTop=scroll;
 }
 function bagStatus(){
+  $('pack-panel').classList.toggle('taking-damage',P.hurtT>0);
+  setT($('pack-live'),P.hurtT>0?'Taking damage':'Live raid');
   setT($('pack-stats'),Math.ceil(P.hp)+' HP   ·   '+Math.ceil(P.shield||0)+' shield   ·   '+money(P.cash+packSell())+' on extract');
-  setT($('pack-msg'),CoopLoot.message()||bag.notice||'Numbers equip to a ready slot. Each gun takes 2-6 spaces.');
+  setT($('pack-msg'),CoopLoot.message()||bag.notice||'Enemies can still hit you. Close the pack to fight.');
 }
 
 // The host owns objects in the tower. A player's ready slots, backpack,
@@ -10565,9 +10624,9 @@ function bagStatus(){
 function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
   const guest=()=>getNet()?.active&&!getNet().host;
   const pending=new Map(),issued=new Map(),denied=new Map();
-  let serial,rev,previous,ticks,sentKit,view,clock,refresh;
+  let serial,rev,previous,ticks,sentKit,refresh;
   function reset(){
-    serial=rev=ticks=clock=0;previous=new Map();view='';sentKit=false;refresh=true;
+    serial=rev=ticks=0;previous=new Map();sentKit=false;refresh=true;
     pending.clear();issued.clear();denied.clear();
   }
   reset();
@@ -10719,8 +10778,8 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
   }
   const canRefill=(w,p)=>w&&w.id===p.id&&(w.res<w.d.res+w.d.mag*6||w.d.spin&&w.mag<w.d.mag);
   function interact(p,action){
-    if(!getNet()?.active)return false;
     if(bag.open)return true;
+    if(!getNet()?.active)return false;
     if(!guest())return false;
     if(!p||!P.inv||pending.has(p.lootId)||denied.has(p.lootId))return true;
     if(action==='auto'){
@@ -10753,7 +10812,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
     if(!q)return;
     pending.delete(key);
     if(!row){
-      denied.set(key,.7);bag.notice='Item taken or out of reach.';view='';
+      denied.set(key,.7);bag.notice='Item taken or out of reach.';bag.refresh=0;
       return;
     }
     const current=q.src.find(o=>o.lootId===key);
@@ -10782,7 +10841,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
         consume(w);sfx('pickup');feed(own.d.n+' ammo');
       }else drop(w);
     }else if(q.action==='equip')equipFound(w);
-    view='';
+    bag.refresh=0;
   }
   function receive(id,type,data){
     if(!getNet()?.active)return;
@@ -10798,19 +10857,6 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
     if(getNet().host&&!P.alive)caseStep(dt);
     kit();
     for(const [id,t] of denied)if(t<=dt)denied.delete(id);else denied.set(id,t-dt);
-    if(!bag.open||!P.inv||!P.alive){view='';return}
-    clock-=dt;
-    if(clock>0&&view)return;
-    clock=.12;
-    // Updating health or notices alone should not interrupt a tap or scrolling.
-    const cases=nearbyCases(),guns=nearbyGuns();
-    if(getNet().host){
-      for(const c of cases)for(const o of c.items)uid(o);
-      for(const o of guns)uid(o);
-    }
-    const signature=[P.knives,
-      ...cases.map(c=>c.items.map(it=>it.lootId).join('.')),'/',...guns.map(g=>g.lootId)].join(',');
-    if(signature!==view){view=signature;renderBag()}else bagStatus();
   }
   function consume(o){if(guest()&&o.lootToken)getNet().send('loot-use',[o.lootToken])}
   return {reset,snapshot,apply,step,receive,interact,guest,kit,open,want,drop,consume,reserved,message};
