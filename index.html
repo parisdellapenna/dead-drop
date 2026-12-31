@@ -644,7 +644,14 @@ function mkProg(vs, fs) {
   return { p, u };
 }
 
-const GLSL_LIGHT = `
+// Use the same backlit dust colour on either side of the sky/lava seam.
+const GLSL_FOG = `
+vec3 fogTint(vec3 fc,vec3 dir,vec3 sun){
+  float s=dot(dir,sun), f=max(s,0.0); f*=f;
+  return fc*mix(vec3(0.8,0.76,0.86),vec3(1.0),smoothstep(-0.75,0.3,s))*(1.0+0.3*f*f)+vec3(0.16,0.1,0.03)*f*f*f*f;
+}
+`;
+const GLSL_LIGHT = GLSL_FOG + `
 uniform vec3 uSun,uSunC,uSkyC,uGndC,uFogC,uCam,uPLC;
 uniform vec4 uPL,uLava;
 uniform vec4 uHot[3],uFeet[6];
@@ -683,9 +690,10 @@ vec3 pointL(vec3 wp,vec3 n){
 vec3 fogged(vec3 c,vec3 wp){
   vec3 v=wp-uCam;
   float d=length(v), floorHaze=1.0-smoothstep(-1.0,6.5,wp.y);
-  float glow=pow(max(dot(v,uSun)/max(d,.01),0.0),5.0);
-  vec3 fog=uFogC+vec3(.28,.155,.055)*glow+floorHaze*vec3(.22,.034,.004);
-  float density=uFogD*(1.0+.68*floorHaze);
+  vec3 fog=fogTint(uFogC,v/max(d,.001),uSun)+floorHaze*vec3(.22,.034,.004);
+  // Sample the path halfway to the camera. Each deck already contributes its own smoke.
+  float k=.78+.85*exp(-max(.5*(wp.y+uCam.y)-uLava.x,0.0)*.045);
+  float density=uFogD*(mix(1.0,k,.6)+.32*floorHaze);
   return mix(c,fog,1.0-exp(-max(0.0,d-2.0)*density));
 }
 // the lava lights everything from below: strongest on undersides, fading with height
@@ -988,7 +996,16 @@ void main(){ vec3 p=aP.xyz+(aM.yzw-128.0)*(0.37/127.0); p.y=max(p.y,uClip); gl_P
 const DEPTH_FS = `void main(){}`;
 
 // --- instanced parts: soldiers, weapons, debris, pickups ---
-const PART_VS = `
+// The high nibble controls the taper. Both passes deform vertices identically.
+const GLSL_TAPER = `
+vec2 taperSlope(float code){
+  int t=int(code*255.0+.5)>>4;
+  if(t==0)return vec2(0.0);
+  float k=float((t&7)-4)*.15;
+  return vec2(k,t<8?k:0.0);
+}
+`;
+const PART_VS = GLSL_TAPER + `
 layout(location=0) in vec3 aP;
 layout(location=1) in vec3 aN;
 layout(location=2) in vec4 iA;
@@ -998,12 +1015,17 @@ layout(location=5) in vec4 iCol;
 uniform mat4 uVP;
 out vec3 vW; out vec3 vN; out vec3 vL; out vec3 vNL; out vec4 vC; out float vPartY;
 void main(){
+  vec2 k=taperSlope(iCol.a), s=1.0+k*aP.y;
   vec4 p=vec4(aP,1.0);
+  p.xz*=s;
   vec3 w=vec3(dot(iA,p),dot(iB,p),dot(iC,p));
   vec3 s2=vec3(iA.x*iA.x+iB.x*iB.x+iC.x*iC.x, iA.y*iA.y+iB.y*iB.y+iC.y*iC.y, iA.z*iA.z+iB.z*iB.z+iC.z*iC.z);
-  vec3 nn=aN/max(s2,vec3(1e-8));
+  vec3 nn=aN;
+  nn.xz/=s;
+  nn.y-=dot(k*aP.xz,nn.xz);
+  nn/=max(s2,vec3(1e-8));
   vN=vec3(dot(iA.xyz,nn),dot(iB.xyz,nn),dot(iC.xyz,nn));
-  vL=aP*sqrt(s2); vNL=aN;
+  vL=p.xyz*sqrt(s2); vNL=aN;
   vPartY=aP.y;  // keep the sign through interpolation so a cylinder darkens only at the joins
   vW=w; vC=iCol;
   gl_Position=uVP*vec4(w,1.0);
@@ -1013,7 +1035,7 @@ in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vNL; in vec4 vC; in float vPartY;
 uniform float uDet;
 out vec4 o;
 void main(){
-  int fl=int(vC.a*255.0+0.5);
+  int fl=int(vC.a*255.0+0.5)&15;
   vec3 col=vC.rgb;
   if(fl==3){o=vec4(col*uEmis,1.0);return;}
   if(fl==7){   // dark, with stripes lit from within
@@ -1090,13 +1112,18 @@ void main(){
   lit+=vec3(.081,.113,.158)*edge*edge*max(0.0,dot(n,vec3(-.58,.66,-.48)));
   o=vec4(fogged(lit,vW),1.0);
 }`;
-const PARTD_VS = `
+const PARTD_VS = GLSL_TAPER + `
 layout(location=0) in vec3 aP;
 layout(location=2) in vec4 iA;
 layout(location=3) in vec4 iB;
 layout(location=4) in vec4 iC;
+layout(location=5) in vec4 iCol;
 uniform mat4 uVP;
-void main(){ vec4 p=vec4(aP,1.0); gl_Position=uVP*vec4(dot(iA,p),dot(iB,p),dot(iC,p),1.0); }`;
+void main(){
+  vec4 p=vec4(aP,1.0);
+  p.xz*=1.0+taperSlope(iCol.a)*aP.y;
+  gl_Position=uVP*vec4(dot(iA,p),dot(iB,p),dot(iC,p),1.0);
+}`;
 
 // --- camera-facing sprites: smoke, dust, sparks ---
 const SPR_VS = `
@@ -1152,7 +1179,7 @@ void main(){
   o=vec4(vC.rgb*a,a*(1.0-vF));
 }`;
 // --- lava ---
-const GLSL_LAVA = `
+const GLSL_LAVA = GLSL_FOG + `
 float lh2(vec2 p){ ivec2 i=ivec2(floor(p))+ivec2(4096); uint h=uint(i.x)*374761393u+uint(i.y)*668265263u; h=(h^(h>>13u))*1274126177u; h^=h>>16u; return float(h&1023u)/1023.0; }
 float lvn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(lh2(i),lh2(i+vec2(1,0)),f.x),mix(lh2(i+vec2(0,1)),lh2(i+vec2(1,1)),f.x),f.y); }
 vec3 lavaCol(vec2 p,float dist,float t){
@@ -1181,9 +1208,9 @@ out vec3 vW;
 void main(){ vW=vec3(aP.x*uExt.x,uExt.y,aP.y*uExt.x); gl_Position=uVP*vec4(vW,1.0); }`;
 const LAVA_FS = GLSL_LAVA + `
 in vec3 vW;
-uniform vec3 uCam,uFogC; uniform float uTime,uFogD,uEmis;
+uniform vec3 uCam,uFogC,uSun; uniform float uTime,uFogD,uEmis;
 out vec4 o;
-void main(){ float d=length(vW-uCam); o=vec4(lavaFog(lavaCol(vW.xz,d,uTime)*uEmis,d,uFogC,uFogD),1.0); }`;
+void main(){ vec3 v=vW-uCam; float d=length(v); o=vec4(lavaFog(lavaCol(vW.xz,d,uTime)*uEmis,d,fogTint(uFogC,v/max(d,0.001),uSun),uFogD),1.0); }`;
 // --- sky ---
 const SKY_VS = `
 layout(location=0) in vec2 aP;
@@ -1224,7 +1251,7 @@ vec3 orb(vec3 col,vec3 d,vec3 c,float rad,vec3 tint,float banded){
 vec3 sky(vec3 d){
   float y=max(d.y,0.0), sd=dot(d,uSun);
   // dust low down, through rose, to a deep blue-green overhead
-  vec3 col=mix(uFogC,vec3(0.84,0.42,0.27),smoothstep(0.0,0.24,y));
+  vec3 col=mix(fogTint(uFogC,d,uSun),vec3(0.84,0.42,0.27),smoothstep(0.0,0.24,y));
   col=mix(col,uZen,smoothstep(0.085,0.73,y));
   // Layered high cirrus cross the dust band below the ringed planet.
   if(y>.035 && y<.56){
@@ -1282,9 +1309,11 @@ vec3 sky(vec3 d){
   }
   return col;
 }
-vec3 hazed(vec3 c,float t){ return mix(c,uFogC,1.0-exp(-t*0.0021)); }
+vec3 gFog;
+vec3 hazed(vec3 c,float t){ return mix(c,gFog,1.0-exp(-t*0.0021)); }
 void main(){
   vec3 d=normalize(uF+uR*(vP.x*uTan.x)+uU*(vP.y*uTan.y)), ro=uCam;
+  gFog=fogTint(uFogC,d,uSun);
   float best=1e9; int kind=0;
   float a=dot(d.xz,d.xz), b=dot(ro.xz,d.xz), c=dot(ro.xz,ro.xz);
   if(d.y<-0.0004&&ro.y>uLavaY){ float t=(uLavaY-ro.y)/d.y; vec2 q=ro.xz+d.xz*t; if(dot(q,q)<R0*R0){ best=t; kind=1; } }
@@ -1303,7 +1332,7 @@ void main(){
   }
   float pa=fwidth(vP.y)*uTan.y;   // the angle one pixel covers
   vec3 col;
-  if(kind==1){ o=vec4(lavaFog(lavaCol(ro.xz+d.xz*best,best,uTime)*uEmis,best,uFogC,uFogD),1.0); return; }
+  if(kind==1){ o=vec4(lavaFog(lavaCol(ro.xz+d.xz*best,best,uTime)*uEmis,best,gFog,uFogD),1.0); return; }
   if(kind==2){
     // the arena wall: sandstone blocks, a gate every thirty degrees, iron teeth along the top, fire bowls between the gates
     vec3 p=ro+d*best; float th=atan(p.z,p.x), arc=th*R0, y=p.y;
@@ -1508,7 +1537,7 @@ void main(){
   lit+=uSunC*pow(max(dot(reflect(-V,n),uSun),0.0),24.0)*0.12*sh;
   lit=mix(lit,vC.rgb*(1.15+0.25*sin(uTime*2.2))*uEmis,step(0.5,vC.a));   // what is lit from within
   float d=length(vW-uCam);
-  o=vec4(mix(lit,uFogC,1.0-exp(-d*uHaze)),1.0);
+  o=vec4(mix(lit,fogTint(uFogC,(vW-uCam)/max(d,0.001),uSun),1.0-exp(-d*uHaze)),1.0);
 }`;
 const P_VOX = mkProg(VOX_VS, VOX_FS), P_VOXD = mkProg(VOXD_VS, DEPTH_FS), P_PART = mkProg(PART_VS, PART_FS), P_PARTD = mkProg(PARTD_VS, DEPTH_FS),
   P_SPR = mkProg(SPR_VS, SPR_FS), P_TRC = mkProg(TRC_VS, TRC_FS), P_SKY = mkProg(SKY_VS, SKY_FS), P_ZONE = mkProg(ZONE_VS, ZONE_FS), P_LAVA = mkProg(LAVA_VS, LAVA_FS), P_MESH = mkProg(MESH_VS, MESH_FS),
@@ -1800,7 +1829,7 @@ const VIEW = { w: 400, h: 800, dpr: 1, scale: 1, wide: false, turn: false, pick:
 // lighting constants: a low sun that rakes in under the decks, a warm haze over the lava
 const SUN = (() => { const l = Math.hypot(.62, .6, .44); return [.62 / l, .6 / l, .44 / l]; })();
 // Medin: a white-hot sun close overhead, the air thick with lit dust, the shade warm with light thrown back off sand and slag
-const LIGHT = { sunC: [1.34, 1.02, .68], skyC: [.6, .48, .44], gndC: [.46, .3, .2], fogC: [.9, .6, .38], zen: [.057, .154, .304], fogD: .0052, lava: [-.45, .85, 0, 0], pl: [0, 0, 0, 1], plC: [0, 0, 0] };
+const LIGHT = { sunC: [1.48, 1.08, .69], skyC: [.53, .47, .49], gndC: [.46, .3, .2], fogC: [.9, .6, .38], zen: [.057, .154, .304], fogD: .0052, lava: [-.45, .85, 0, 0], pl: [0, 0, 0, 1], plC: [0, 0, 0] };
 function setLight(P) {
   const u = P.u;
   if (u.uSun) gl.uniform3fv(u.uSun, SUN);
@@ -1841,8 +1870,13 @@ const CROWD = { v: 0, roar: 0 };   // how worked up the stands are, 0 to 1: a ta
 const POST = { ok: false, hdr: false, on: false, emis: 1, fbo: null, tex: null, dep: null, w: 0, h: 0, bw: 0, bh: 0, bf: [null, null], bt: [null, null], tried: false };
 const emptyVAO = gl.createVertexArray();
 function postFree() {
+  if (AIR.w) airFree();
   if (POST.tex) gl.deleteTexture(POST.tex);
-  if (POST.dep) gl.deleteRenderbuffer(POST.dep);
+  if (POST.dep) {
+    if (POST.depthTex) gl.deleteTexture(POST.dep);
+    else gl.deleteRenderbuffer(POST.dep);
+  }
+  POST.depthTex = false;
   if (POST.fbo) gl.deleteFramebuffer(POST.fbo);
   for (let i = 0; i < 2; i++) { if (POST.bt[i]) gl.deleteTexture(POST.bt[i]); if (POST.bf[i]) gl.deleteFramebuffer(POST.bf[i]); POST.bt[i] = POST.bf[i] = null; }
   POST.tex = POST.dep = POST.fbo = null; POST.w = POST.h = 0;
@@ -1857,16 +1891,30 @@ function mkTarget(w, h, fmt) {
   gl.activeTexture(gl.TEXTURE0);
   return { t, f, ok: gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE };
 }
-function postBuild(w, h) {
+function postBuild(w, h, depthTex) {
   postFree();
   if (!POST.tried) { POST.tried = true; POST.hdr = !!(gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float')); }
   const fmt = POST.hdr ? gl.RGBA16F : gl.RGBA8;
   const m = mkTarget(w, h, fmt);
   POST.tex = m.t; POST.fbo = m.f;
-  POST.dep = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, POST.dep);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
   gl.bindFramebuffer(gl.FRAMEBUFFER, POST.fbo);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, POST.dep);
+  // The air shaders need readable depth. Keep the original renderbuffer on lower
+  // quality levels and on devices unable to attach a depth texture to the film.
+  if (depthTex && m.ok) {
+    POST.dep = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, POST.dep);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, POST.dep, 0);
+    POST.depthTex = !!POST.dep && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (!POST.depthTex) { gl.deleteTexture(POST.dep); AIR.bad = true; }
+  }
+  if (!POST.depthTex) {
+    POST.dep = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, POST.dep);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, POST.dep);
+  }
   let ok = m.ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
   for (let i = 0; i < 2 && ok; i++) { const b = mkTarget(bw, bh, fmt); POST.bt[i] = b.t; POST.bf[i] = b.f; ok = ok && b.ok; }
@@ -1878,7 +1926,9 @@ function postBuild(w, h) {
 // called at the top of a frame: from here on the world is drawn into the film buffer, not the canvas
 function postBegin() {
   POST.on = QUAL.post > 0 && cv.width > 8 && cv.height > 8;
-  if (POST.on && (POST.w !== cv.width || POST.h !== cv.height)) POST.on = postBuild(cv.width, cv.height);
+  const depthTex = POST.on && airWanted();
+  if (POST.on && (POST.w !== cv.width || POST.h !== cv.height || POST.depthTex !== depthTex)) POST.on = postBuild(cv.width, cv.height, depthTex);
+  if (!POST.on && POST.w) postFree();
   POST.emis = POST.on && POST.hdr ? 1.9 : 1;
   gl.bindFramebuffer(gl.FRAMEBUFFER, POST.on ? POST.fbo : null);
   gl.viewport(0, 0, cv.width, cv.height);
@@ -1910,6 +1960,170 @@ function postEnd(cut, cutR) {
   fsQuad();
   gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.SCISSOR_TEST); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.bindVertexArray(null);
+}
+
+// ===== the air pass: what the open air does to the solid world =====
+// Run once a frame from render() (75_render.js), after everything solid and the sky are in the film buffer and before smoke,
+// sparks, zone markers and the gun in your hands, none of which it may touch. Two things are worked out, at a half and at a
+// quarter of the size of the frame, and then put into it together in a single pass over the screen. It needs the film buffer (10_gl.js, POST), whose
+// depth is kept as a texture for this. AIR_LV says at which quality levels each of the two runs: the top two; below that this
+// file allocates nothing and costs nothing. Either can be had without the other.
+//
+// Contact shade: how much of the open air each point can see, worked out from the depth of the frame at half its size. Where a
+// wall meets the floor, under a ledge, round the foot of a pillar or a pair of boots, the light is shut out a little, and things
+// sit on the ground instead of floating over it. Six reads of the depth round each point, turned a different way on each pixel
+// of a four-by-four block, so that the smoothing step (which averages exactly such a block) cancels the pattern out.
+const AO_FS = `
+in vec2 vU; out vec4 o;
+uniform highp sampler2D uD; uniform vec2 uTan,uTx; uniform vec3 uNF; uniform float uR;
+float lz(float d){ return uNF.z/(uNF.y-(d*2.0-1.0)*uNF.x); }   // how far in front of the eye a stored depth is, in metres
+vec3 pos(vec2 uv){ float z=lz(texture(uD,uv).r); return vec3((uv*2.0-1.0)*uTan*z,z); }
+void main(){
+  float d0=texture(uD,vU).r;
+  if(d0>0.99995){ o=vec4(1.0); return; }   // the sky, and the arena drawn in it
+  float z=lz(d0);
+  vec2 rad=min(uR/(2.0*uTan*z),vec2(0.09,0.09*uTx.y/uTx.x));
+  if(z>62.0||rad.x<uTx.x*1.2){ o=vec4(1.0); return; }   // too far off for it to show
+  vec3 P=vec3((vU*2.0-1.0)*uTan*z,z);
+  // which way the surface faces, from whichever neighbour each way lies on the same surface
+  vec3 a1=pos(vU+vec2(uTx.x,0.0))-P, a0=P-pos(vU-vec2(uTx.x,0.0)), b1=pos(vU+vec2(0.0,uTx.y))-P, b0=P-pos(vU-vec2(0.0,uTx.y));
+  vec3 N=normalize(cross(abs(b1.z)<abs(b0.z)?b1:b0,abs(a1.z)<abs(a0.z)?a1:a0));
+  if(N.z>0.0)N=-N;
+  ivec2 ip=ivec2(gl_FragCoord.xy)&3;
+  float ph=fract(float(ip.x)*0.25+float(ip.y)*0.5625)*6.2831853, sum=0.0, R2=uR*uR*1.7;
+  for(int i=0;i<6;i++){
+    float fi=float(i), an=ph+fi*2.399963, rr=sqrt((fi+0.5)/6.0);
+    vec3 v=pos(vU+vec2(cos(an),sin(an))*rad*rr)-P;
+    float vv=dot(v,v);
+    sum+=max(dot(v,N)-0.03-0.004*z,0.0)/(vv+0.03)*step(vv,R2);
+  }
+  o=vec4(mix(clamp(1.0-sum*0.19,0.0,1.0),1.0,smoothstep(26.0,60.0,z)));   // and it fades out with distance
+}`;
+// the smoothing: each of the four reads falls on a corner where four texels meet, so together they average a block of four by four
+const AOB_FS = `
+in vec2 vU; out vec4 o;
+uniform sampler2D uA; uniform vec2 uTx;
+void main(){ o=vec4((texture(uA,vU+uTx*vec2(-1.5,-1.5))+texture(uA,vU+uTx*vec2(0.5,-1.5))+texture(uA,vU+uTx*vec2(-1.5,0.5))+texture(uA,vU+uTx*vec2(0.5,0.5))).r*0.25); }`;
+// Shafts of light through the dust. For every point of the frame (at a quarter of its size) eight steps are taken from the eye
+// out to what is seen there, forty metres at most, and each asks the shadow map whether the sun reaches that bit of air. Lit air
+// glows, more so looking towards the sun; air in the shade of a deck does not. So the light that comes through a gap between
+// decks stands in the dust as a soft beam. The steps start at a different depth on each pixel of a four-by-four block, and the
+// same smoothing step as above averages that out. Needs the shadow map, so it is off wherever shadows are.
+const SHAFT_FS = `
+in vec2 vU; out vec4 o;
+uniform highp sampler2D uD; uniform highp sampler2DShadow uSh; uniform mat4 uShM;
+uniform vec3 uCam,uR,uU,uF,uSun,uNF; uniform vec2 uTan;
+float lz(float d){ return uNF.z/(uNF.y-(d*2.0-1.0)*uNF.x); }
+void main(){
+  float d0=texture(uD,vU).r, z=min(lz(d0),40.0);
+  vec3 dir=uF+uR*((vU.x*2.0-1.0)*uTan.x)+uU*((vU.y*2.0-1.0)*uTan.y);   // one metre forward, and as far sideways as this pixel is
+  ivec2 ip=ivec2(gl_FragCoord.xy)&3;
+  float j=fract(float(ip.x)*0.25+float(ip.y)*0.5625)+0.03125, lit=0.0;
+  for(int i=0;i<8;i++){
+    vec4 sc=uShM*vec4(uCam+dir*(z*(float(i)+j)*0.125),1.0);
+    vec2 e=abs(sc.xy-0.5);
+    lit+=(max(e.x,e.y)>0.5||sc.z>1.0||sc.z<0.0)?0.6:texture(uSh,sc.xyz);   // off the edge of the shadow map: neither one nor the other
+  }
+  float ph=0.4+0.6*pow(max(dot(normalize(dir),uSun),0.0),3.0);
+  lit*=0.125;
+  // it is the edge of the light that makes a beam, so air lit all the way out (open ground in full sun, which the ordinary haze
+  // already covers) counts for less than a line of sight that passes in and out of the shade
+  o=vec4(lit*(1.0-0.8*lit)*1.6*(z/40.0)*ph*(d0>0.99995?0.3:1.0));   // the sky has its own haze already
+}`;
+// and both are put into the frame in one go: the frame times the shade, plus the lit dust
+const AOA_FS = `
+in vec2 vU; out vec4 o;
+uniform sampler2D uA,uS; uniform float uK; uniform vec3 uC;
+void main(){ o=vec4(uC*texture(uS,vU).r,mix(1.0,texture(uA,vU).r,uK)); }`;
+let P_AO, P_AOB, P_AOA, P_SHAFT;
+// The switches, by quality level (the index into QLV in 80_game.js, best first): 1 where that part runs, 0 where it does not.
+// The two are independent: either row can be all noughts.
+const AIR_LV = { ao: [1, 1, 0, 0, 0], shaft: [1, 1, 0, 0, 0] };
+// aoR: how far round a point is looked at, in metres. aoK: how much of the shade is applied, 0 (none: that part is skipped) to 1.
+// shaft: how bright the lit dust is, as a share of the sun's own colour over forty metres of lit air (0: that part is skipped).
+Object.assign(POST, { aoR: .8, aoK: .8, shaft: .42, airLv: AIR_LV, depthTex: false });
+// its own buffers: two at half the size of the film buffer for the shade and two at a quarter for the dust, one channel each.
+// Built when first needed, rebuilt when the film buffer changes size, and given back when the quality drops below where this runs.
+const AIR = { w: 0, h: 0, bad: false, ao: false, shaft: false, at: [null, null], af: [null, null], aw: 0, ah: 0, st: [null, null], sf: [null, null], sw: 0, sh: 0 };
+POST.air = AIR;
+function airWanted() {
+  if (AIR.bad) return false;
+  const ao = AIR_LV.ao[qi] > 0 && POST.aoK > 0;
+  const shaft = AIR_LV.shaft[qi] > 0 && POST.shaft > 0 && SH.on && SH.ok;
+  if (!ao && !shaft) return false;
+  // A device that cannot compile an optional shader can still run the film pass.
+  if (!P_AOA) {
+    try {
+      P_AO = mkProg(QUAD_VS, AO_FS); P_AOB = mkProg(QUAD_VS, AOB_FS);
+      P_SHAFT = mkProg(QUAD_VS, SHAFT_FS); P_AOA = mkProg(QUAD_VS, AOA_FS);
+    } catch (e) {
+      AIR.bad = true;
+      return false;
+    }
+  }
+  return true;
+}
+function airFree() {
+  for (let i = 0; i < 2; i++) { if (AIR.at[i]) gl.deleteTexture(AIR.at[i]); if (AIR.af[i]) gl.deleteFramebuffer(AIR.af[i]); AIR.at[i] = AIR.af[i] = null; }
+  for (let i = 0; i < 2; i++) { if (AIR.st[i]) gl.deleteTexture(AIR.st[i]); if (AIR.sf[i]) gl.deleteFramebuffer(AIR.sf[i]); AIR.st[i] = AIR.sf[i] = null; }
+  AIR.w = AIR.h = 0;
+}
+function airBuild() {
+  airFree();
+  AIR.w = POST.w; AIR.h = POST.h; AIR.aw = Math.max(2, POST.w >> 1); AIR.ah = Math.max(2, POST.h >> 1);
+  for (let i = 0; i < 2; i++) { const t = mkTarget(AIR.aw, AIR.ah, gl.R8); AIR.at[i] = t.t; AIR.af[i] = t.f; if (!t.ok) AIR.bad = true; }
+  AIR.sw = Math.max(2, POST.w >> 2); AIR.sh = Math.max(2, POST.h >> 2);
+  for (let i = 0; i < 2; i++) { const t = mkTarget(AIR.sw, AIR.sh, gl.R8); AIR.st[i] = t.t; AIR.sf[i] = t.f; if (!t.ok) AIR.bad = true; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, POST.fbo);   // mkTarget leaves its own buffer bound
+  if (AIR.bad) airFree();   // postBegin will restore renderbuffer depth on the next frame
+}
+function airPass(cut, cutR) {
+  AIR.ao = AIR.shaft = false;
+  if (!POST.on || !POST.depthTex || AIR.bad) return;
+  const ao = AIR_LV.ao[qi] > 0 && POST.aoK > 0, shaft = AIR_LV.shaft[qi] > 0 && POST.shaft > 0 && SH.on && SH.ok;
+  if (AIR.w !== POST.w || AIR.h !== POST.h) airBuild();
+  if (AIR.bad) return;
+  gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+  gl.activeTexture(gl.TEXTURE3);
+  if (ao) {
+    gl.viewport(0, 0, AIR.aw, AIR.ah);
+    // the shade, from the depth
+    gl.bindFramebuffer(gl.FRAMEBUFFER, AIR.af[0]);
+    gl.useProgram(P_AO.p); const u = P_AO.u;
+    gl.bindTexture(gl.TEXTURE_2D, POST.dep); gl.uniform1i(u.uD, 3);
+    gl.uniform2f(u.uTan, cam.tanH, cam.tanV); gl.uniform2f(u.uTx, 1 / AIR.aw, 1 / AIR.ah); gl.uniform3f(u.uNF, cam.far - cam.near, cam.far + cam.near, 2 * cam.far * cam.near); gl.uniform1f(u.uR, POST.aoR);
+    fsQuad();
+    // smoothed
+    gl.bindFramebuffer(gl.FRAMEBUFFER, AIR.af[1]);
+    gl.useProgram(P_AOB.p); gl.bindTexture(gl.TEXTURE_2D, AIR.at[0]); gl.uniform1i(P_AOB.u.uA, 3); gl.uniform2f(P_AOB.u.uTx, 1 / AIR.aw, 1 / AIR.ah);
+    fsQuad();
+  }
+  if (shaft) {
+    gl.viewport(0, 0, AIR.sw, AIR.sh);
+    // the lit dust, from the depth and the shadow map (which render() has on unit 1 for the whole frame)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, AIR.sf[0]);
+    gl.useProgram(P_SHAFT.p); const u = P_SHAFT.u;
+    gl.bindTexture(gl.TEXTURE_2D, POST.dep); gl.uniform1i(u.uD, 3); gl.uniform1i(u.uSh, 1); gl.uniformMatrix4fv(u.uShM, false, SH.m);
+    gl.uniform3f(u.uCam, cam.x, cam.y, cam.z); gl.uniform3f(u.uR, cam.rx, cam.ry, cam.rz); gl.uniform3f(u.uU, cam.ux, cam.uy, cam.uz); gl.uniform3f(u.uF, cam.fx, cam.fy, cam.fz); gl.uniform3fv(u.uSun, SUN);
+    gl.uniform2f(u.uTan, cam.tanH, cam.tanV); gl.uniform3f(u.uNF, cam.far - cam.near, cam.far + cam.near, 2 * cam.far * cam.near);
+    fsQuad();
+    // smoothed
+    gl.bindFramebuffer(gl.FRAMEBUFFER, AIR.sf[1]);
+    gl.useProgram(P_AOB.p); gl.bindTexture(gl.TEXTURE_2D, AIR.st[0]); gl.uniform1i(P_AOB.u.uA, 3); gl.uniform2f(P_AOB.u.uTx, 1 / AIR.sw, 1 / AIR.sh);
+    fsQuad();
+  }
+  // and into the frame (not into whatever the lobby's sheet covers): what is there times the shade, plus the lit dust
+  gl.bindFramebuffer(gl.FRAMEBUFFER, POST.fbo); gl.viewport(0, 0, cv.width, cv.height);
+  if (cut > 0 || cutR > 0) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, cut, cv.width - cutR, cv.height - cut); }
+  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
+  gl.useProgram(P_AOA.p); const k = shaft ? POST.shaft : 0;
+  gl.bindTexture(gl.TEXTURE_2D, ao ? AIR.at[1] : AIR.st[1]); gl.uniform1i(P_AOA.u.uA, 3); gl.uniform1f(P_AOA.u.uK, ao ? POST.aoK : 0);
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, shaft ? AIR.st[1] : AIR.at[1]); gl.uniform1i(P_AOA.u.uS, 4);
+  gl.uniform3f(P_AOA.u.uC, LIGHT.sunC[0] * k, LIGHT.sunC[1] * k, LIGHT.sunC[2] * k);
+  fsQuad();
+  gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.disable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null);
+  AIR.ao = ao; AIR.shaft = shaft;
 }
 
 // ===== destructible voxel world =====
@@ -6046,20 +6260,26 @@ const MAGMA_PF = new Uint8Array([9,9,9,2,9,3,9,2,0,3,9,3]);
 // s: the part of the kit it belongs to (1 headgear, 2 pack), so that the player's own choice of those can take its place
 // A part may be turned (degrees about x, y, z). A spike is half of a long thin ball, the other half sunk in what it stands on.
 const UPA = .3, FRA = .3;   // upper arm and forearm, shoulder to elbow to hand
+const HEAD_S = .9, SPLAY = .055;
+// Width-only or radial taper. Keep the low nibble for skin, armour and lava.
+const TPX = k => (Math.round(k/.15)+12)<<4, TPR = k => (Math.round(k/.15)+4)<<4;
 const ACT = actorMeshes();
 const APARTS = [];
 {
-  const A = (f, mesh, sx, sy, sz, ox, oy, oz, ci, fl, k, det, s, rx, ry, rz) => APARTS.push({ f, mesh, m: pmat(sx, sy, sz, ox, oy, oz, rx || 0, ry || 0, rz || 0), ci, fl, k, det: det || 0, s: s || 0 });
+  const A = (f, mesh, sx, sy, sz, ox, oy, oz, ci, fl, k, det, s, rx, ry, rz, tp=0) => APARTS.push({ f, mesh, m: pmat(sx, sy, sz, ox, oy, oz, rx || 0, ry || 0, rz || 0), ci, fl, k, det: det || 0, s: s || 0, tp });
   const P2 = (f, mesh, sx, sy, sz, ox, oy, oz, ci, fl, k, det, s, rx, ry, rz) => { A(f, mesh, sx, sy, sz, ox, oy, oz, ci, fl, k, det, s, rx, ry, rz); A(f, mesh, sx, sy, sz, -ox, oy, oz, ci, fl, k, det, s, rx, -(ry || 0), -(rz || 0)); };
   // the body, hung from the hips. Its front is -z.
-  A(0, ACT.shell, .354, .22, .243, 0, .057, 0, 6, 0, 3);                 // hips
+  A(0, ACT.shell, .344, .22, .243, 0, .057, 0, 6, 0, 3, 0, 0, 0, 0, 0, TPX(.15));
   A(0, ACT.shell, .148, .229, .025, 0, -.041, -.13, 7, 2, 1, 0, 0, 177, 0, 3);
   A(0, ACT.fang, .151, .245, .026, -.018, -.051, -.129, 6, 2, 2, 0, 0, 179, 0, -11);
-  A(0, ACT.chest, .367, .44, .22, 0, .314, 0, 0, 0, 1);
-  A(0, ACT.chest, .43, .485, .269, 0, .329, 0, 0, 0, 2);
+  // The near meshes already have a waist. Further narrow the base and keep
+  // the same outline on the inexpensive cylinder used for distant figures.
+  A(0, ACT.chest, .365, .44, .236, 0, .314, 0, 0, 0, 1, 0, 0, 0, 0, 0, TPX(.3));
+  A(0, ACT.chest, .418, .485, .269, 0, .329, 0, 0, 0, 2, 0, 0, 0, 0, 0, TPX(.3));
+  P2(0, ACT.joint, .158, .075, .156, .095, .522, .012, 0, 0, 3, 1, 0, 0, 0, -24);
   A(0, CYL, .129, .165, .131, 0, .507, 0, 2, 0, 3);
   A(0, CYL, .369, .068, .272, 0, .15, 0, 8, 0, 1, 1);
-  A(0, ACT.chest, .447, .40, .292, 0, .349, 0, 1, 0, 1);
+  A(0, ACT.chest, .437, .314, .292, 0, .391, 0, 1, 0, 1, 0, 0, 0, 0, 0, TPX(.15));
   A(0, BOX, .039, .183, .022, -.045, .426, -.142, 8, 2, 4, 1, 0, 15, 9, 31);
   A(0, BOX, .039, .183, .022, .043, .276, -.135, 8, 2, 4, 1, 0, -18, -8, 31);
   A(0, BOX, .043, .195, .012, -.07, .39, -.153, 11, 0, 8, 1, 0, 0, 0, -24);
@@ -6095,7 +6315,8 @@ const APARTS = [];
   A(0, ACT.fang, .165, .317, .032, .053, -.061, .121, 7, 2, 2, 1, 0, 179, 0, 12);
   // A projecting cheek, tapered jaw and sloped crown fit the same sockets as
   // the swappable masks. Keep helmet additions inside the headwear hide group.
-  A(1, ACT.skull, .25, .316, .287, 0, .176, .003, 2, 0, 3);
+  A(1, ACT.skull, .25, .316, .287, 0, .176, .003, 2, 0, 3, 0, 0, 0, 0, 0, TPX(.15));
+  A(1, ACT.joint, .212, .095, .232, 0, .066, -.014, 2, 0, 3, 1, 0, 0, 0, 0, TPR(.3));
   A(1, ACT.fang, .043, .08, .052, 0, .153, -.141, 2, 0, 3, 1, 0, 10);
   P2(1, ACT.shell, .034, .078, .052, .124, .168, .011, 2, 0, 3, 1, 0, -12);
   P2(1, ACT.shell, .052, .029, .023, .057, .194, -.133, 8, 0, 1, 1, 0, 0, -11, 9);
@@ -6107,7 +6328,7 @@ const APARTS = [];
   // the champion's: a brow guard, and behind the crown the arena's sign in brass: a halo with a lit heart, broken at the top into two prongs
   A(1, ACT.shell, .301, .046, .116, 0, .235, -.146, 5, 4, 4, 0, 1);
   A(1, CYL, .31, .02, .31, 0, .405, .1, 5, 0, 4, 0, 1, 90);
-  A(1, CYL, .06, .032, .06, 0, .425, .1, 11, 3, 4, 1, 1, 90);
+  A(1, CYL, .06, .022, .06, 0, .425, .093, 11, 3, 4, 1, 1, 90);
   A(1, ACT.fang, .045, .24, .065, 0, .4, -.07, 5, 4, 4, 1, 1, -14); A(1, ACT.fang, .045, .3, .065, 0, .415, .005, 5, 4, 4, 0, 1);   // two brass spines over the crown
   // a raider's: a guard welded round the face with one slit to see through, and iron spines along the top
   A(1, ACT.skull, .316, .234, .151, 0, .147, -.101, 5, 4, 8, 0, 1);
@@ -6154,36 +6375,39 @@ const APARTS = [];
     A(f,BOX,.035,.067,.043,f===4?.062:-.062,.045,-.031,1,6,2,1,0,-25,0,f===4?-37:37);
   }
   // Each limb spans both joints, with a fuller muscle above the narrow wrist.
-  for (const f of [2,3]) A(f,ACT.limb,.15,1.23,.155,0,.483,0,0,0,3);
+  for (const f of [2,3]) A(f,ACT.limb,.145,1.23,.15,0,.483,0,0,0,3,0,0,0,0,0,TPR(-.3));
   for (const f of [10,11]) {
-    A(f,ACT.limb,.125,1.198,.132,0,.46,0,0,0,1);
-    A(f,ACT.limb,.12,1.16,.116,0,.468,0,1,6,2);
+    A(f,ACT.limb,.125,1.198,.132,0,.46,0,0,0,1,0,0,0,0,0,TPR(-.3));
+    A(f,ACT.limb,.12,1.16,.116,0,.468,0,1,6,2,0,0,0,0,0,TPR(-.3));
     A(f,ACT.shell,.116,.34,.123,0,.06,-.017,8,0,1,1);
     A(f,CYL,.113,.137,.112,0,.785,0,8,0,1,1);
   }
   A(2,CYL,.152,.224,.156,0,.39,0,11,0,4,1);
-  A(11,ACT.limb,.148,.79,.148,0,.511,0,5,4,8);
-  A(10,CYL,.121,.365,.127,0,.548,0,7,2,2);
+  A(11,ACT.limb,.148,.79,.148,0,.511,0,5,4,8,0,0,0,0,0,TPR(-.15));
+  A(10,CYL,.121,.365,.127,0,.548,0,7,2,2,0,0,0,0,0,TPR(-.15));
   A(11,CYL,.098,.143,.109,0,.804,0,8,0,2,1);
-  A(11,ACT.limb,.149,.92,.151,0,.488,0,8,0,4);
+  A(11,ACT.limb,.149,.92,.151,0,.488,0,8,0,4,0,0,0,0,0,TPR(-.15));
   A(11,RBOX,.071,.21,.076,0,.718,-.077,11,3,4);
   for(const f of [4,5]) {
-    A(f,ACT.shell,.119,.134,.109,0,.021,0,4,0,3);
+    A(f,ACT.shell,.106,.14,.086,0,.022,0,4,0,3,0,0,0,0,0,TPR(-.15));
     A(f,ACT.limb,.047,.091,.055,f===4?-.045:.045,.036,-.037,8,0,1,1,0,27);
     for(let i=-1;i<=1;i++) A(f,BOX,.026,.047,.028,i*.031,.064,-.036,8,0,1,1,0,33);
   }
   // Boot parts share the shin cut mask. The ankle frame keeps the sole flat
   // during contact and rolls the toe during the recovery part of the stride.
   for (const f of [6,8]) {
-    A(f,ACT.limb,.193,.492,.207,0,.192,0,6,0,3);
+    A(f,ACT.limb,.186,.492,.197,0,.192,0,6,0,3,0,0,0,0,0,TPR(-.3));
+    A(f+1,ACT.joint,.138,.15,.15,0,0,.012,6,0,3,1);
     A(f+1,ACT.shell,.15,.123,.156,0,.012,.025,8,0,1,1);
-    A(f+1,ACT.limb,.155,.454,.163,0,.181,0,6,0,3);
+    A(f+1,ACT.limb,.15,.454,.155,0,.181,0,6,0,3,0,0,0,0,0,TPR(-.3));
+    A(f+1,ACT.joint,.128,.25,.13,0,.15,-.036,6,0,3,1);
     A(f+1,ACT.limb,.117,.283,.074,0,.173,.071,1,4,1);
     A(f+1,CYL,.126,.099,.124,0,.304,0,7,2,2,1);
     A(f+1,CYL,.128,.114,.136,0,.365,0,3,0,3);
     const start = APARTS.length;
-    A(f+1,ACT.shell,.151,.119,.271,0,.424,.055,3,0,3,0,0,180);
-    A(f+1,RBOX,.151,.029,.268,0,.476,.055,8,0,3,1);
+    A(f+1,ACT.joint,.144,.137,.164,0,.417,-.004,3,0,3,1);
+    A(f+1,ACT.shell,.151,.239,.107,0,.424,.078,3,0,3,0,0,90,0,0,TPR(-.45));
+    A(f+1,ACT.joint,.151,.029,.268,0,.476,.055,8,0,3,1);
     A(f+1,BOX,.099,.017,.053,0,.384,.082,8,2,1,1);
     for(let i=start;i<APARTS.length;i++) APARTS[i].ankle = f===6 ? 12 : 13;
   }
@@ -6385,25 +6609,29 @@ function actorFrames(a) {
   }
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1, t = i === 0 ? tL : tR, k = i === 0 ? kL : kR;
-    const jx = Ox + jsx * side * .1 + D0x * .04, jy = Oy + jsy * side * .1 + D0y * .04, jz = Oz + jsz * side * .1 + D0z * .04;
-    let ct = Math.cos(t), st = Math.sin(t), dx = D0x * ct + Frx * st, dy = D0y * ct + Fry * st, dz = D0z * ct + Frz * st;
-    let c2 = Math.cos(t - k), s2 = Math.sin(t - k), ex = D0x * c2 + Frx * s2, ey = D0y * c2 + Fry * s2, ez = D0z * c2 + Frz * s2;
+    // Lead with the hip opposite the advancing shoulder. Subtract this offset
+    // in the ankle solver so a planted foot does not slide.
+    const hipReach = -side*.02*stride.drive*stride.forward;
+    const jx = Ox + jsx * side * .104 + D0x * .04 + Fx*hipReach, jy = Oy + jsy * side * .104 + D0y * .04, jz = Oz + jsz * side * .104 + D0z * .04 + Fz*hipReach;
+    const ct = Math.cos(t), st = Math.sin(t), c2 = Math.cos(t - k), s2 = Math.sin(t - k), spread=side*SPLAY;
+    let dx = D0x * ct + Frx * st + jsx*spread, dy = D0y * ct + Fry * st + jsy*spread, dz = D0z * ct + Frz * st + jsz*spread;
+    let ex = D0x * c2 + Frx * s2 + jsx*spread, ey = D0y * c2 + Fry * s2 + jsy*spread, ez = D0z * c2 + Frz * s2 + jsz*spread;
     const mix = stride.weight;
     if (mix > 0) {
       const drive = stride.motion;
       stride.motion *= figDrag(a,i,stride.stance);
-      strideLeg(stride, a, i, jy, yv, Rx, Rz, Fx, Fz);
+      strideLeg(stride, a, i, jy, yv, Rx, Rz, Fx, Fz, hipReach);
       stride.motion = drive;
       dx = lerp(dx, stride.tx, mix); dy = lerp(dy, stride.ty, mix); dz = lerp(dz, stride.tz, mix);
       ex = lerp(ex, stride.sx, mix); ey = lerp(ey, stride.sy, mix); ez = lerp(ez, stride.sz, mix);
-      if (mix < 1) {
-        let l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
-        l = Math.hypot(ex,ey,ez) || 1; ex/=l; ey/=l; ez/=l;
-      }
     }
-    // the hinge of each leg is the figure's right, squared up to the leg when the body is tilted sideways
+    if (mix < 1) {
+      let l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
+      l = Math.hypot(ex,ey,ez) || 1; ex/=l; ey/=l; ez/=l;
+    }
+    // Re-square the knee hinge on both bent and straight legs.
     let hx1 = Rx, hy1 = 0, hz1 = Rz, hx2 = Rx, hy2 = 0, hz2 = Rz;
-    if (hang > 0 || mix > 0) {
+    {
       let q = Rx * dx + Rz * dz; hx1 -= dx * q; hy1 -= dy * q; hz1 -= dz * q; let n = Math.hypot(hx1, hy1, hz1) || 1; hx1 /= n; hy1 /= n; hz1 /= n;
       q = Rx * ex + Rz * ez; hx2 -= ex * q; hy2 -= ey * q; hz2 -= ez * q; n = Math.hypot(hx2, hy2, hz2) || 1; hx2 /= n; hy2 /= n; hz2 /= n;
     }
@@ -6421,13 +6649,27 @@ function actorFrames(a) {
     }
   }
   figPivot(F,Ox,Oz,motion.feet * stride.weight * (1-amp));
+  // A small shift of body weight, recoil and the Scorched's uneven lurch.
+  // Apply to the chest and head after solving the hands so shots stay on aim.
+  if (stride.weight>0 && !a.mel && !a.thr) {
+    const sway = Math.sin(T*.55+figureId*2.1)*.028*(1-amp)*stride.weight;
+    const lurch = zom && !a.ai?.wind && !a.ai?.rush ? Math.max(0,Math.sin(ph+.6))*.081*amp : 0;
+    const rock = (lurch-.03*Math.max(a.kick[0],a.kick[1]))*stride.weight;
+    if (rock) rotAll(F,2,Ox,Oy,Oz,-Rx,-Rz,rock,0);
+    if (sway) rotAll(F,2,Ox,Oy,Oz,Fx,Fz,sway,0);
+  }
   if (a.dn !== 0) { const lift = .14 * Math.abs(Math.sin(a.dn)); rotAll(F, 14, a.x, yv + .05, a.z, a.dnz, -a.dnx, a.dn, lift); rotAll(a.gf, 2, a.x, yv + .05, a.z, a.dnz, -a.dnx, a.dn, lift); }
 }
 // A figure with a look of its own (the player, and the figure in the lobby): pal holds its colours and palF how each one is
 // shaded, cos the headgear, face wear and pack it has on in place of the standard ones, gcol the finish of its guns.
+const HEAD_FRAME = new Float32Array(12);
 function drawActor(a, grp, lod) {
   actorFrames(a);
+  if (!a.alive && a.kind !== K_PLY && grp === GW && !lod) Fallen.pose(a);
   BladeAnim.draw(a, grp);
+  // Draw every mask, hat and helmet at the same scale as its head. Leave the
+  // simulation's orthonormal pose untouched for dismemberment and ragdolls.
+  for(let j=0;j<12;j++) HEAD_FRAME[j]=AFR[12+j]*(j<9?HEAD_S:1);
   const hot=a.kind===K_ZOM&&a.lavaZombie, winding=hot&&a.alive&&a.ai?.wind>0;
   const km = a.kind === K_ZOM ? (2|(a.zTier>=2?16:0)|(hot?32:0)) : a.kind === K_PLY ? 5 : 9, pal = a.pal, pf = a.palF || (a.kind === K_SOL ? RAIDER_PF : a.kind === K_ZOM ? (hot?MAGMA_PF:SCORCH_PF) : null), cos = a.cos, hide = cos ? cos.hide : 0, B = BT[grp];
   for (let i = 0; i < APARTS.length; i++) {
@@ -6438,12 +6680,13 @@ function drawActor(a, grp, lod) {
     if(winding && material===9)material=10;
     // At range, bevels on a 2-pixel detail cost hundreds of extra vertices.
     const mesh=lod ? (p.mesh===ACT.limb || p.mesh===ACT.chest || p.mesh===ACT.skull ? CYL : p.mesh===RBOX || p.mesh>=ACT.chest ? BOX : p.mesh) : p.mesh;
-    emitPart(B[mesh],p.m,AFR,(p.ankle||p.f)*12,pal[c],pal[c+1],pal[c+2],material);
+    emitPart(B[mesh],p.m,p.f===1?HEAD_FRAME:AFR,p.f===1?0:(p.ankle||p.f)*12,pal[c],pal[c+1],pal[c+2],material|p.tp);
   }
   if (cos) for (let i = 0; i < cos.parts.length; i++) {
     const p = cos.parts[i]; if ((lod && p.det) || (a.lostParts & (1 << p.f))) continue;
-    if (p.ci >= 0) { const c = p.ci * 3; emitPart(B[p.mesh], p.m, AFR, p.f * 12, pal[c], pal[c + 1], pal[c + 2], p.fl || (pf ? pf[p.ci] : 0)); }
-    else emitPart(B[p.mesh], p.m, AFR, p.f * 12, p.c[0], p.c[1], p.c[2], p.fl);
+    const frame=p.f===1?HEAD_FRAME:AFR, start=p.f===1?0:p.f*12;
+    if (p.ci >= 0) { const c = p.ci * 3; emitPart(B[p.mesh], p.m, frame, start, pal[c], pal[c + 1], pal[c + 2], p.fl || (pf ? pf[p.ci] : 0)); }
+    else emitPart(B[p.mesh], p.m, frame, start, p.c[0], p.c[1], p.c[2], p.fl);
   }
   if (a.lostParts) impactCaps(B, a.lostParts);
   const gc = a.gcol || GCOL;
@@ -6692,7 +6935,7 @@ function impactSetLevel(level) {
   }
   if (!level) bloodClear();
 }
-function impactReset() { impactSetLevel(0); impactSeed=137; }
+function impactReset() { impactSetLevel(0); impactSeed=137; Fallen.reset(); }
 function impactCaps(B, mask) {
   for (const c of impactCuts) {
     if (!(mask & (1<<c.f))) continue;
@@ -6708,17 +6951,21 @@ function impactCut(a,index,dx,dy,dz,power) {
   actorFrames(a);
   const f=cut.f*12, x=AFR[f+9], y=AFR[f+10], z=AFR[f+11];
   if (y<LAVA_Y) return;
-  const zom=a.kind===K_ZOM, who=zom?2:9, shade=a.palF || (zom?SCORCH_PF:RAIDER_PF);
+  const zom=a.kind===K_ZOM, hot=zom&&a.lavaZombie;
+  const who=zom?(2|(a.zTier>=2?16:0)|(hot?32:0)):9, shade=a.palF || (zom?(hot?MAGMA_PF:SCORCH_PF):RAIDER_PF);
+  // Keep the visible size and pose through the frame of separation, including helmets and planted boots.
+  if (cut.f===1) for(let j=0;j<12;j++) HEAD_FRAME[j]=AFR[12+j]*(j<9?HEAD_S:1);
   const parts=[];
   function save(mesh,m,frame,r,g,b,fl) {
     const pose=new Float32Array(12);
-    frameMul(pose,0,AFR,frame*12,m);
+    frameMul(pose,0,frame===1?HEAD_FRAME:AFR,frame===1?0:frame*12,m);
     parts.push({mesh,pose,r,g,b,fl});
   }
   for (const p of APARTS) {
     if (!(p.k & who) || !(cut.mask & (1<<p.f)) || (a.cos && (a.cos.hide & p.s))) continue;
     const k=p.ci*3;
-    save(p.mesh,p.m,p.f,a.pal[k],a.pal[k+1],a.pal[k+2],p.fl || shade[p.ci]);
+    const material=p.fl || shade[p.ci] || (p.ci===2&&!hot?11:0);
+    save(p.mesh,p.m,p.ankle||p.f,a.pal[k],a.pal[k+1],a.pal[k+2],(hot&&material===6?9:material)|p.tp);
   }
   if (a.cos) for (const p of a.cos.parts) if (cut.mask & (1<<p.f)) {
     const c=p.ci<0?p.c:a.pal, k=p.ci<0?0:p.ci*3;
@@ -6757,6 +7004,7 @@ function impactCut(a,index,dx,dy,dz,power) {
   bloodBurst(x,y,z,dx,dy,dz,1.25*power,zom);
 }
 function impactHit(a,zone,x,y,z,dx,dy,dz,damage,w) {
+  if (a.hp<=0 && a.kind!==K_PLY) Fallen.strike(a,zone,x,z,dy,damage/55);
   if (!impactLevel || a.kind===K_PLY) return;
   const power=clamp(damage/42,.5,1.9);
   bloodBurst(x,y,z,dx,dy,dz,power,a.kind===K_ZOM);
@@ -6770,6 +7018,7 @@ function impactHit(a,zone,x,y,z,dx,dy,dz,damage,w) {
   if (i>=0) impactCut(a,i,dx,dy,dz,power);
 }
 function impactBlast(a,dx,dy,dz,strength) {
+  if (a.hp<=0 && a.kind!==K_PLY) Fallen.strike(a,-1,a.x-dx,a.z-dz,1,1+strength);
   if (!impactLevel || a.kind===K_PLY) return;
   const d=Math.hypot(dx,dy,dz)||1; dx/=d;dy/=d;dz/=d;
   bloodBurst(a.x,a.y+.95,a.z,dx,dy,dz,.65+strength,a.kind===K_ZOM);
@@ -6858,6 +7107,204 @@ function impactStep(dt) {
   bloodStep(dt);
 }
 
+// The host already moves, spins and retires fallen actors. Keep that collider
+// authoritative. Only the shared render matrices get a second, articulated pose.
+const Fallen = (() => {
+  let bodies = new WeakMap(), frame = -1, count = 0;
+  const active = new Set();
+  function reset() { bodies = new WeakMap(); active.clear(); frame = -1; }
+  function strike(a, zone, x, z, lift, power) {
+    const side = (x-a.x)*Math.cos(a.yaw)-(z-a.z)*Math.sin(a.yaw);
+    const sign = Math.abs(side)>.02 ? Math.sign(side) : (a.netEnemy||a.id)&1 ? -1 : 1;
+    bodies.set(a, {zone, sign, power:clamp(power,.4,2), lift:clamp(lift,-1,1)});
+  }
+  // An arm frame is scaled along Y, a head on all axes, and a leg on none.
+  // Project a hinge onto the plane perpendicular to its new bone direction.
+  function bone(i, x,y,z, dx,dy,dz, rx,ry,rz, len=1, size=1) {
+    let inv = 1/(Math.sqrt(dx*dx+dy*dy+dz*dz)||1);
+    dx*=inv; dy*=inv; dz*=inv;
+    const d = dx*rx+dy*ry+dz*rz;
+    rx-=d*dx; ry-=d*dy; rz-=d*dz;
+    if (rx*rx+ry*ry+rz*rz<1e-6) {
+      if (Math.abs(dy)<.9) { rx=-dz; ry=0; rz=dx; }
+      else { rx=dy; ry=-dx; rz=0; }
+    }
+    inv=1/Math.sqrt(rx*rx+ry*ry+rz*rz);
+    const o=i*12;
+    setF(AFR,o,rx*inv,ry*inv,rz*inv,dx,dy,dz,x,y,z);
+    if (len!==1) for (let j=o+3;j<o+6;j++) AFR[j]*=len;
+    if (size!==1) for (let j=o;j<o+9;j++) AFR[j]*=size;
+  }
+  // Just the few rows a limb can reach. A missing cell means the hand can
+  // drop over a ledge. Avoid a full vertical tower search for every joint.
+  function support(x,y,z) {
+    const i=vxOf(x), k=vzOf(z), top=vyOf(y+.15);
+    for(let j=top;j>top-4;j--) if(getV(i,j,k)) return wyOf(j+1);
+    return -Infinity;
+  }
+  function start(s,a) {
+    const F=AFR;
+    s.time=T; s.age=0; s.ground=a.onG; s.slope=F[4]; s.tips=[];
+    s.rest=0; s.spin=0; s.px=a.x; s.py=a.y; s.pz=a.z;
+    s.pose=new Float32Array(168);
+    for(let i=0;i<4;i++) {
+      const leg=i>1, side=i&1?-1:1, o=(leg?(i===2?9:7):i+4)*12;
+      const len=leg?.42:0, r=leg?.108:.074;
+      const struck=(s.zone===(leg?2:3) && side===s.sign);
+      const kick=(struck?2.7:leg?-.9:.62)*s.power, spread=side*(leg?.58:1.13)*s.power;
+      const x=F[o+9]+len*F[o+3], y=F[o+10]+len*F[o+4]-r, z=F[o+11]+len*F[o+5];
+      s.tips.push({x, y:Math.max(y,support(x,y,z)), z,
+        vx:a.vx*.68+kick*a.dnx+spread*F[0], vy:a.vy*.72+s.lift*kick+(struck?1.2:.2),
+        vz:a.vz*.68+kick*a.dnz+spread*F[2], hw:r*.7,h:2*r,onG:false,landV:0,
+        // Some variety in the angle of the final sprawl, with no random draws.
+        spread:leg?.13+.08*(side===s.sign):.36+.11*(side===s.sign)+.1*(s.zone===-1)});
+    }
+  }
+  function limb(s,a,i,dt) {
+    const F=AFR, p=s.tips[i], leg=i>1, side=i&1?-1:1;
+    const low=leg?(i===2?9:7):10+i, high=leg?low-1:2+i;
+    const axis=leg?-.04:.47, width=(leg?.1:.2)*side;
+    const x=F[9]+F[3]*axis+F[0]*width, y=F[10]+F[4]*axis+F[1]*width, z=F[11]+F[5]*axis+F[2]*width;
+    const len=leg?.42:UPA, radius=p.h*.5, reach=2*len;
+    // Wrists and boots carry velocity independently, including when a
+    // second blast lifts an already settled body. Sweep through real voxels.
+    const spread=p.spread*side, along=leg?-.78:-.36;
+    const drag=Math.exp(-(p.onG?12:3.8)*dt), spring=(a.onG?21:14)*dt;
+    p.vx=drag*p.vx+(x+F[0]*spread+F[3]*along-p.x)*spring;
+    p.vy=drag*p.vy+(y+F[1]*spread+F[4]*along-p.y-radius)*spring-16*dt;
+    p.vz=drag*p.vz+(z+F[2]*spread+F[5]*along-p.z)*spring;
+    const vx=p.vx,vy=p.vy,vz=p.vz;
+    moveEnt(p,vx*dt,vy*dt,vz*dt,false);
+    if (p.hitWall) {
+      if(!p.vx) p.vx=-vx*.23;
+      if(!p.vz) p.vz=-vz*.23;
+    }
+    if (p.onG && vy < -2.5) {p.vy=-vy*(leg?.19:.28); p.onG=false;}
+    let dx=p.x-x,dy=p.y+radius-y,dz=p.z-z;
+    let d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if(d<1e-5) {dx=-F[3];dy=-F[4];dz=-F[5];d=1;}
+    dx/=d; dy/=d; dz/=d;
+    const span=clamp(d,reach*(leg?.47:.34),reach*.997);
+    if (span!==d) {
+      // Bleed off only radial speed relative to the moving torso. Tangential
+      // momentum survives, so the limbs swing through when the chest stops.
+      const v=dx*(p.vx-a.vx)+dy*(p.vy-a.vy)+dz*(p.vz-a.vz);
+      if(v*(d-span)>0) {p.vx-=dx*v; p.vy-=dy*v; p.vz-=dz*v;}
+      p.x=x+dx*span; p.y=y+dy*span-radius; p.z=z+dz*span;
+    }
+    // Reconstruct both links at their exact lengths. Knees bend forwards,
+    // elbows trail the shoulder and splay outwards at floor contact.
+    const out=side*(leg?.27:.68), back=leg?-1:.7, drop=leg?0:-.65;
+    let bx=F[0]*out+F[6]*back+F[3]*drop, by=F[1]*out+F[7]*back+F[4]*drop, bz=F[2]*out+F[8]*back+F[5]*drop;
+    const proj=bx*dx+by*dy+bz*dz;
+    bx-=dx*proj; by-=dy*proj; bz-=dz*proj;
+    const half=span*.5, bend=Math.sqrt(len*len-half*half);
+    // Parallel transport the old hinge through the new reach. An elbow
+    // must not flip to the other side of the arm at full extension.
+    if(p.bx!==undefined) {
+      const dot=p.bx*dx+p.by*dy+p.bz*dz, carry=1/Math.max(.01,dt*25);
+      bx+=(p.bx-dot*dx)*carry; by+=(p.by-dot*dy)*carry; bz+=(p.bz-dot*dz)*carry;
+    }
+    let mag=Math.sqrt(bx*bx+by*by+bz*bz);
+    if (mag<.001) {
+      bx=dz; by=0; bz=-dx; mag=Math.sqrt(bx*bx+bz*bz);
+      if (mag<.001) { bx=1; bz=0; mag=1; }
+    }
+    bx/=mag; by/=mag; bz/=mag;
+    // Swing a low joint along the floor on its bend circle. Pinning it
+    // straight up would visibly snap from one side of that circle to the other.
+    const floor=support(x+dx*half,y+dy*half,z+dz*half);
+    const h=Math.sqrt(dx*dx+dz*dz);
+    if (h>.001 && y+dy*half+by*bend<floor+radius) {
+      const sy=clamp((floor+radius-y-dy*half)/(bend*h),-1,1);
+      const sx=(bx*dz-bz*dx<0?-1:1)*Math.sqrt(1-sy*sy);
+      bx=(dz*sx-dy*dx*sy)/h; by=sy*h; bz=(-dx*sx-dy*dz*sy)/h;
+    }
+    p.bx=bx; p.by=by; p.bz=bz;
+    const u=half*dx+bx*bend, v=half*dy+by*bend, w=half*dz+bz*bend;
+    const ex=span*dx-u, ey=span*dy-v, ez=span*dz-w;
+    bone(high,x,y,z,u,v,w,F[0],F[1],F[2],leg?1:len);
+    bone(low,x+u,y+v,z+w,ex,ey,ez,F[0],F[1],F[2],leg?1:len);
+    if(leg) F.copyWithin((i===2?13:12)*12,low*12,low*12+12);
+    else bone(i+4,p.x,p.y+radius,p.z,ex,ey,ez,F[0],F[1],F[2]);
+  }
+  function supportMask(s) {
+    const F=s.pose;
+    let mask=+solidAt(F[21],F[22]-.3,F[23]);
+    for(const p of s.tips) mask=mask*2+solidAt(p.x,p.y-.04,p.z);
+    return mask;
+  }
+  function pose(a) {
+    if(a.gone || a.fin || a.y<LAVA_Y || REDUCED) return;
+    const F=AFR;
+    let s=bodies.get(a);
+    if (s?.pose && (s.time===T || frozen || raidHeld())) { F.set(s.pose); return; }
+    if(frame!==frameNo) {
+      count=0;frame=frameNo;
+      for(const body of active) if(T-body.time>.25 || T<body.time) active.delete(body);
+    }
+    if(!s) {strike(a,1,a.x,a.z,0,1);s=bodies.get(a);}
+    const still=a.onG && a.stepOff===s.offset &&
+      Math.abs(a.x-s.px)+Math.abs(a.y-s.py)+Math.abs(a.z-s.pz)<.0005;
+    if(s.rest>=1 && still && supportMask(s)===s.support) {
+      F.set(s.pose); s.time=T; return;
+    }
+    if(s.rest>=1) s.rest=0;
+    // Keep an admitted rig until it sleeps or leaves the view. Crossing
+    // the budget or swapping draw order must not pop two poses every frame.
+    if(!active.has(s)) {
+      if(T-s.blocked<.25 || active.size>=Math.max(2,Math.round((TOUCHY?5:12)*pBudget))) {
+        s.blocked=T; return;
+      }
+      active.add(s);
+    }
+    count++;
+    if (!s.pose || T<s.time || T-s.time>.25 || Math.abs(a.y-s.py)>3) start(s,a);
+    const dt=clamp(T-s.time,0,.05);
+    s.age+=dt; s.time=T;
+    if(a.onG!==s.ground) {
+      if(!a.onG) {
+        for(const p of s.tips) {p.vx+=a.vx*.78; p.vy+=a.vy*.83; p.vz+=a.vz*.78;}
+        s.spin=.74;
+      }
+      s.ground=a.onG;
+    }
+    s.spin*=Math.exp(-3.3*dt);
+    // Pivot near the pelvis in flight instead of spinning around the boots.
+    // The old downStep angle still carries the trajectory and throw rotation.
+    const x=lerp(a.x,F[9],.31), z=lerp(a.z,F[11],.31);
+    const y=a.y+.18+.745*Math.abs(Math.cos(a.dn));
+    const turn=s.sign*((s.zone===-1?.75:.42)*s.power*Math.sin(s.age*11)*Math.exp(-4*s.age)+s.spin);
+    const c=Math.cos(turn), b=Math.sin(turn);
+    const rx=c*F[0]+b*F[6], ry=c*F[1]+b*F[7], rz=c*F[2]+b*F[8];
+    let dx=F[3], dy=F[4], dz=F[5];
+    const horiz=Math.sqrt(dx*dx+dz*dz);
+    if(a.onG && horiz>.4) {
+      const ground=support(x+dx*.5,a.y,z+dz*.5);
+      const clearance=.176+.095*Math.abs(ry)+(a.kind===K_SOL?.075*Math.max(0,-F[7]):0);
+      const slope=clamp((ground+clearance-y)*2,-.67,.72);
+      s.slope=damp(s.slope,slope,17,dt);
+      dy=clamp(s.slope,-.98,.98);
+      const scale=Math.sqrt(1-dy*dy)/horiz;
+      dx*=scale; dz*=scale;
+    } else s.slope=dy;
+    bone(0,x,y,z,dx,dy,dz,rx,ry,rz);
+    const neckY=y+dy*.5;
+    const hs=Math.hypot(F[12],F[13],F[14]);
+    const nod=s.sign*.14+turn*.34;
+    const headY=support(x+dx*.68,neckY,z+dz*.68);
+    bone(1,x+dx*.5,neckY,z+dz*.5,dx+F[0]*nod,
+      Math.max(dy+F[1]*nod,clamp((headY+.15-neckY)/.17,-1,.7)),dz+F[2]*nod,rx,ry,rz,1,hs);
+    for(let i=0;i<4;i++) limb(s,a,i,dt);
+    // Keep the original fade into the ground when the host retires a body.
+    if(a.stepOff) for(let j=10;j<F.length;j+=12) F[j]+=a.stepOff;
+    s.px=a.x; s.py=a.y; s.pz=a.z; s.offset=a.stepOff; s.pose.set(F);
+    s.rest=still ? s.rest+dt : 0;
+    if(s.rest>=1) { s.support=supportMask(s); active.delete(s); }
+  }
+  return {pose, strike, reset, get posed(){return frame===frameNo?count:0;}};
+})();
+
 // Sculpted section profiles. Share the existing instanced lighting, depth pass
 // and debris contact points between every outfit, without a per-actor mesh.
 function actorMeshes() {
@@ -6906,6 +7353,9 @@ function actorMeshes() {
     // Local +Y runs from the proximal joint towards the extremity.
     limb:shape([[.461,.242,.243],[.373,.31,.315],[.07,.424,.431,-.04],
       [-.139,.498,.495,-.028],[-.332,.49,.457],[-.45,.367,.316]],8,.92,960),
+    // Compact rounded form for small joints and cuffs. Three rings keep a
+    // full horde below the close-range triangle budget.
+    joint:shape([[.37,.368,.38],[0,.5,.5],[-.37,.361,.38]],8,.78,736),
     // Bent, narrow tips for metal crests, knuckles and the emerging pit brood.
     fang:shape([[.425,.075,.079,.145],[.13,.264,.271,.027],[-.257,.486,.46,-.012],
       [-.451,.431,.452,-.023]],6,.91,832)
@@ -6936,14 +7386,14 @@ function stridePlan(a, amp, run, ph, rx, rz, fx, fz) {
 // The supporting foot travels backwards by the ground covered during its
 // contact phase. The recovering leg lifts its heel and reaches ahead in an
 // arc. Solve the two 42 cm bones from the ankle, keeping knees facing out.
-function strideLeg(m, a, i, jy, floor, rx, rz, fx, fz) {
+function strideLeg(m, a, i, jy, floor, rx, rz, fx, fz, hipReach=0) {
   const side = i ? 1 : -1, phase = (a.gait + i*.5) % 1;
   const u = clamp((phase-m.stance)/(1-m.stance),0,1);
   const stride = phase < m.stance ? .5*m.stance-phase : m.stance*(u*u*(3-2*u)-.5);
   const arc = 4*u*(1-u), lift = arc*arc, weak = a.limp && i ? .36 : 1;
   const reach = stride*m.length*weak*m.motion;
-  const lateral = side*(.026 + .039*a.cr + .024*lift*m.motion + clamp(m.across*reach*side,-.088,.242));
-  const front = m.forward*reach - side*(.037+.075*a.cr) + Math.abs(m.across)*lift*.08*m.motion;
+  const lateral = side*(.84*SPLAY + .039*a.cr + .024*lift*m.motion + clamp(m.across*reach*side,-.088,.242));
+  const front = m.forward*reach - hipReach - side*(.037+.075*a.cr) + Math.abs(m.across)*lift*.08*m.motion;
   const ankleY = floor + .073 + lift*(.109+.153*m.run)*m.motion*weak;
   m.toe = -Math.sin(TAU*u)*arc*(.27+.32*m.run)*m.motion*weak;
   let x = rx*lateral+fx*front, y = ankleY-jy, z = rz*lateral+fz*front;
@@ -7421,7 +7871,7 @@ const LOOKS = [];
   // a plate of bone strapped over the crown, a brow piece, a tusk at each cheek, a steel rib along the top
   addHead('h_cap', 'Tusk plate', 500, [cp(1, RBOX, .3, .11, .315, 0, .305, .005, BONE), cp(1, RBOX, .29, .05, .07, 0, .262, -.14, BONE), ...pair(1, SPH, .05, .26, .05, .125, .1, -.13, BONE, 0, 62), cp(1, BOX, .03, .022, .3, 0, .388, .005, STEEL, 4, 0, 0, 0, 1), ...pair(1, BOX, .02, .13, .05, .142, .2, 0, LEATHER, 0, 0, 0, 0, 1), hairBack(.11, .2)]);
   // a closed helm: the face plate welded on, one slit to see through
-  addHead('h_beret', 'Slit-visor helm', 700, [cp(1, RBOX, .31, .21, .33, 0, .285, .01, 5, 4), cp(1, RBOX, .29, .22, .07, 0, .15, -.15, 5, 4), cp(1, BOX, .21, .024, .012, 0, .2, -.187, INK), cp(1, BOX, .02, .18, .012, 0, .12, -.187, RUST, 0, 0, 0, 0, 1), ...pair(1, RBOX, .035, .16, .16, .145, .13, -.03, 5, 4)]);
+  addHead('h_beret', 'Slit-visor helm', 700, [cp(1, RBOX, .31, .21, .33, 0, .285, .01, 5, 4), cp(1, RBOX, .29, .22, .1, 0, .15, -.156, 5, 4), cp(1, BOX, .21, .024, .012, 0, .2, -.208, INK), cp(1, BOX, .02, .18, .012, 0, .12, -.208, RUST, 0, 0, 0, 0, 1), ...pair(1, RBOX, .035, .16, .16, .145, .13, -.03, 5, 4)]);
   // a welder's dome, its dark-glassed visor swung up
   addHead('h_hard', "Welder's dome", 900, [cp(1, RBOX, .34, .2, .36, 0, .3, .005, 5, 4), cp(1, BOX, .3, .16, .025, 0, .345, -.2, RUST, 4, -28), cp(1, BOX, .2, .05, .012, 0, .352, -.214, INK, 5, -28, 0, 0, 1), cp(1, BOX, .36, .03, .05, 0, .25, -.16, 5, 4)]);
   // a wide hat against the sun, goggles pushed up on the crown
@@ -9800,6 +10250,8 @@ const DECK_LIGHTS = [
   [1.16,.95,.76, .56,.60,.66,  .48,.388,.315, .69,.575,.47,  .0076],
   [1.21,.982,.74,.57,.61,.69,  .49,.38,.32,   .84,.648,.478, .0058]
 ];
+// Carry the hotter key and cooler fill through the five existing colour grades.
+const DECK_KEY=[1.48/1.34,1.08/1.02,.69/.68], DECK_FILL=[.53/.6,.47/.48,.49/.44];
 const LOCAL_LIGHTS={contacts:new Float32Array(6*4),hot:new Float32Array(3*4),
   near:[], count:0,flames:0};
 function deckAtmosphere(){
@@ -9807,7 +10259,7 @@ function deckAtmosphere(){
   const ix=Math.min(3,Math.floor(deep)),k=deep-ix,t=k*k*(3-2*k);
   const lo=DECK_LIGHTS[ix],hi=DECK_LIGHTS[ix+1];
   for(let i=0;i<3;i++){
-    LIGHT.sunC[i]=lerp(lo[i],hi[i],t);LIGHT.skyC[i]=lerp(lo[i+3],hi[i+3],t);
+    LIGHT.sunC[i]=lerp(lo[i],hi[i],t)*DECK_KEY[i];LIGHT.skyC[i]=lerp(lo[i+3],hi[i+3],t)*DECK_FILL[i];
     LIGHT.gndC[i]=lerp(lo[i+6],hi[i+6],t);LIGHT.fogC[i]=lerp(lo[i+9],hi[i+9],t);
   }
   LIGHT.fogD=lerp(lo[12],hi[12],t);
@@ -9944,13 +10396,14 @@ function render(focusX, focusY, focusZ) {
   meshDraw();
   // the lava under the map
   gl.useProgram(P_LAVA.p); const ul = P_LAVA.u;
-  gl.uniformMatrix4fv(ul.uVP, false, cam.vp); gl.uniform4f(ul.uExt, HALF + 6, LAVA_Y, 0, 0); gl.uniform3f(ul.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(ul.uFogC, LIGHT.fogC); gl.uniform1f(ul.uTime, T); gl.uniform1f(ul.uFogD, LIGHT.fogD); gl.uniform1f(ul.uEmis, POST.emis);
+  gl.uniformMatrix4fv(ul.uVP, false, cam.vp); gl.uniform4f(ul.uExt, HALF + 6, LAVA_Y, 0, 0); gl.uniform3f(ul.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(ul.uFogC, LIGHT.fogC); gl.uniform3fv(ul.uSun, SUN); gl.uniform1f(ul.uTime, T); gl.uniform1f(ul.uFogD, LIGHT.fogD); gl.uniform1f(ul.uEmis, POST.emis);
   gl.disable(gl.CULL_FACE); gl.bindVertexArray(lavaVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.CULL_FACE);
   // sky fills whatever is left, and carries the lava on to the horizon
   gl.useProgram(P_SKY.p); const us = P_SKY.u;
   gl.uniform3f(us.uR, cam.rx, cam.ry, cam.rz); gl.uniform3f(us.uU, cam.ux, cam.uy, cam.uz); gl.uniform3f(us.uF, cam.fx, cam.fy, cam.fz); gl.uniform3f(us.uCam, cam.x, cam.y, cam.z);
   gl.uniform3fv(us.uSun, SUN); gl.uniform3fv(us.uFogC, LIGHT.fogC); gl.uniform3fv(us.uZen, LIGHT.zen); gl.uniform2f(us.uTan, cam.tanH, cam.tanV); gl.uniform1f(us.uTime, T); gl.uniform1f(us.uLavaY, LAVA_Y); gl.uniform1f(us.uFogD, LIGHT.fogD); gl.uniform1f(us.uEmis, POST.emis); gl.uniform1f(us.uCheer, CROWD.v); gl.uniform1f(us.uArt, MEDIN.ok); gl.uniform1i(us.uCrowdT, 5); gl.uniform1i(us.uBanT, 6);
   gl.bindVertexArray(skyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  airPass(cut, cutR);   // Contact shade and sun shafts shade the world before particles and first-person arms.
   // translucent things
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
   if (zones.length) {
@@ -13288,6 +13741,7 @@ const TowerNet=window.DDTower=(()=>{
   function dropPeer(id){
     const a=peers.get(id);if(!a)return;
     a.tag.remove();peers.delete(id);readyList.delete(id);receipts.delete(id);confirm=null;exitT=0;
+    if(done){ui.sync?.();return}
     if(!live){if(N.host)room.lobby();return}
     if(!done){feed(a.name+' left the raid');if(N.host)send('left',id)}
   }
@@ -13312,7 +13766,7 @@ const TowerNet=window.DDTower=(()=>{
       if(!N.host)send('receipt',1);
       const result=won?'Extracted  ·  $'+P.cash+' banked':(downReason||'You went down');
       const tally=winners.length?winners.length+' / '+(peers.size+1)+' extracted':'Squad wiped';
-      ui.report([result,tally,P.kills+' kills  ·  '+fmt(P.raidT),HUB.report?.career?.line||'',N.host?'':'Waiting for host'].filter(Boolean).join('\n'));
+      ui.report([result,tally,P.kills+' kills  ·  '+fmt(P.raidT),HUB.report?.career?.line||''].filter(Boolean).join('\n'));
     }
   }
   function stop(reason=''){
@@ -14385,16 +14839,21 @@ function setupSquadsUI(){
     el('Co').setAttribute('aria-pressed',String(coop));el('Vs').setAttribute('aria-pressed',String(mode==='pvp'));el('Teams').setAttribute('aria-pressed',String(teams));
     el('Co').disabled=el('Vs').disabled=el('Teams').disabled=lobby&&!h;
     el('Rule').textContent=teams?'Four players required. Ember and Frost face each other and the bots. The last team alive wins.':coop?'Grapple down five layers together. Search shared chests, fill your own pack and fight lava zombies in the Slag Pit. All survivors must hold a green exit for 4 seconds. Friendly fire is off.':'Last runner standing wins. Bots hunt everyone. Escape the closing storm by dropping to the lower decks.';
-    info.textContent=[R.error||(fight&&options&&coop?'The raid continues while this menu is open.':R.status),lobby&&h&&!R.online?'Invites are available when online.':lobby&&h?'Keep the host tab open during play.':null,lobby&&!h?(R.online?'Connected online.':'Connected in this browser.')+' Waiting for the host to start.':null].filter(Boolean).join('\n');
-    act.hidden=waiting||(!h&&(lobby||!!result));act.disabled=lobby&&R.players.length<(teams?4:2);
+    // A finished room stays in 'match' until the host requests a new round.
+    // Never let a reconnect or roster refresh put the live status back on a report.
+    const pending=!!result&&h&&coop&&!!window.DDTower?.pendingResult?.();
+    const next=pending?'Confirming results with your squad…':R.training?'Practice complete.':h?'Raid complete. Select New round to return to the lobby.':'Raid complete. Waiting for the host to start a new round.';
+    const status=result?next:fight&&options&&coop?'The raid continues while this menu is open.':R.status;
+    info.textContent=[R.error||status,lobby&&h&&!R.online?'Invites are available when online.':lobby&&h?'Keep the host tab open during play.':null,lobby&&!h?(R.online?'Connected online.':'Connected in this browser.')+' Waiting for the host to start.':null].filter(Boolean).join('\n');
+    act.hidden=waiting||(!h&&(lobby||!!result));act.disabled=pending||lobby&&R.players.length<(teams?4:2);
     act.textContent=idle?'Create room':lobby?'Start raid':result?'New round':'Resume';
-    el('Back').disabled=!!result&&!!window.DDTower?.pendingResult?.();
+    el('Back').disabled=pending;
     el('Back').textContent=idle?'Back':waiting?'Cancel':R.training?'End practice':h?'Close room':'Leave room';
   }
   opener.onclick=()=>{if(doc.fullscreenElement&&!doc.fullscreenElement.contains(root))doc.exitFullscreen?.().catch(()=>{});show()};el('Chip').onclick=show;
   act.onclick=()=>{if(R.phase==='idle'){attempted='';R.create(selected,callsign()||el('Name').value)}
     else if(R.phase==='lobby')R.start(crypto.getRandomValues(new Uint32Array(1))[0]||1);
-    else if(result)R.lobby();else hide()};
+    else if(result){if(R.training)result='';R.lobby()}else hide()};
   el('Back').onclick=()=>{if(R.phase!=='idle')R.leave();hide();opener.focus()};
   for(const [id,m] of [['Co','coop'],['Vs','pvp'],['Teams','teams']])el(id).onclick=()=>{selected=m;if(R.phase==='lobby')R.setMode(m);sync()};
   el('Drill').onclick=()=>R.practice(callsign()||el('Name').value);
