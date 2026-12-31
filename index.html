@@ -528,7 +528,7 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 <div class="tot"><span>Extractions <b id="sw">0</b></span><span>Raids <b id="sr">0</b></span><span>Takedowns <b id="stk">0</b></span></div>
 <h3 class="sec">Career</h3>
 <div id="dd-career-totals"></div><div id="dd-history"></div>
-<p class="txt">Earn 100 XP per kill, 50 per streak used, 75 for finishing and 350 for a win or extraction. Quitting forfeits the finish bonus. Your level and unlocked streaks carry across modes. Your gear is for solo raids.</p>
+<p class="txt">Earn 100 XP per kill, 50 per streak used, 75 for finishing and 350 for a win or extraction. Quitting forfeits the finish bonus. Your level and unlocked streaks carry across modes. Your locker and backpack work in both solo and co-op tower raids.</p>
 <h3 class="sec">Settings</h3>
 <div class="opts" id="opts"><button id="baa">Aim assist: light</button><button id="bsens">Look speed: 1.0</button><button id="bscr" hidden>Screen: tall</button><button id="bfull" hidden>Full screen</button><button id="bpsens" hidden>Stick speed: 1.0</button><button id="binv" hidden>Invert look: off</button><button id="brum" hidden>Vibration: on</button></div>
 <p class="txt" id="scrnote" hidden></p>
@@ -9560,7 +9560,7 @@ function hud(dt) {
   setT($('cash'), '$' + P.cash);
   setT($('storm'), !P.left ? (drop.open ? 'Drop now' : 'Drop in ' + Math.ceil(drop.t) + 's') : P.raidT < STORM_AT ? 'Storm in ' + Math.ceil(STORM_AT - P.raidT) + 's' : 'Storm radius ' + Math.round(stormR) + ' m');
   const L = layerOf(P.y);
-  setT($('lvl'), P.y > LOBBY_Y - 3 ? 'Drop zone, ' + Math.round(P.y) + ' m up' : L === 0 ? 'Slag pit · Extract here' : TH[mapInfo.th[L]].n + ', deck ' + L + ' of 4');
+  setT($('lvl'), P.y > LOBBY_Y - 3 ? 'Drop zone, ' + Math.round(P.y) + ' m up' : L === 0 ? '5/5 · Slag Pit · Extract' : (NLAY - L) + '/' + NLAY + ' · ' + TH[mapInfo.th[L]].n + ' · Deck ' + L);
   let ns = 0, nz = 0; for (const a of actors) if (a.alive && layerOf(a.y)===L) { if (a.kind === K_SOL) ns++; else nz++; }
   const threat=$('foes');
   threat.style.setProperty('--risk',Math.min(100,20*(NLAY-L))+'%');
@@ -10269,12 +10269,12 @@ function hintTick(dual) {
 function padTexts() {
   const g = padG(), pad = INP.mode === 'pad';
   $('padnote').textContent = PAD.blocked ? 'Controller: this page is not being allowed to read controllers here.'
-    : PAD.on ? 'Controller: ' + padName(PAD.id) + ' is connected. ' + g.start + ' pauses a raid.'
+    : PAD.on ? 'Controller: ' + padName(PAD.id) + ' is connected. ' + g.start + ' opens the raid menu.'
       : PAD.seen ? 'Controller: disconnected. Press a button on it to bring it back.' : 'Controller: none found yet. Connect one, then press any button on it.';
   $('padhelp').textContent = 'Controller: the left stick moves (right over to sprint) and the right stick looks. ' + g.rt + ' fires and ' + g.lt + ' aims; with two guns out, ' + g.lt + ' fires the left one. '
     + g.lb + ' hook, ' + g.rb + ' knife. ' + g.a + ' jump, ' + g.b + ' or a click of the right stick crouches or slides, and held goes prone. A click of the left stick rolls. '
     + g.x + ' reloads; at a case or a gun, hold ' + g.x + ' to search or take it. ' + g.y + ' brings the next gun to your right hand, d-pad down the next one to your left. D-pad left, up and right activate your three equipped streaks in order. '
-    + g.back + ' changes the camera and ' + g.start + ' pauses. In the lobby the d-pad or the left stick moves between buttons, ' + g.a + ' presses one, ' + g.b + ' goes back, ' + g.lb + ' and ' + g.rb
+    + g.back + ' changes the camera and ' + g.start + ' opens the raid menu. In the lobby the d-pad or the left stick moves between buttons, ' + g.a + ' presses one, ' + g.b + ' goes back, ' + g.lb + ' and ' + g.rb
     + ' change tab, ' + g.lt + ' and ' + g.rt + ' change section, the right stick turns your character and scrolls, and ' + g.start + ' deploys.';
   const bar = $('padbar'); bar.textContent = '';
   bar.append(KBD(g.a, 'Select'), KBD(g.b, 'Back'), KBD(g.lb + ' ' + g.rb, 'Tab'), KBD(g.lt + ' ' + g.rt, 'Section'), KBD(g.r3, 'Turn, scroll'), KBD(g.start, 'Deploy'));
@@ -11127,7 +11127,7 @@ function dragScroll(el) {
 
 // Career strip is shared by Play and Streaks. No player-supplied string is
 // parsed as markup. Menu redraws never grant XP.
-const ddBrief='Each deck has tougher, larger packs. Watch for lime dots on radar and orange ones in the slag pit. Dodge the lava zombies when they flare. Search cases, then hold a green exit for 4 seconds.';
+const ddBrief='Descend five layers solo or with your squad. Search cases and watch for lime dots on radar. Dodge the lava zombies when they flare. Hold a green exit in the Slag Pit for 4 seconds.';
 const ddModes={solo:'Solo',coop:'Co-op',teams:'2 vs 2',pvp:'PvP',practice:'Practice'};
 let ddFocus='strike',ddSlot=1,ddMessage='';
 function ddArt(kind,cls){
@@ -11151,7 +11151,7 @@ function ddCareerRefresh(){
   $('dd-manage').hidden=!s.name;
   const warn=$('dd-save-status');
   warn.hidden=!!(!s.name&&saveOK||s.saved);
-  warn.textContent=warn.hidden?'':'Save unavailable. Your current progress is temporary.';
+  warn.textContent=warn.hidden?'':temporaryRunner?'Guest playtest · Progress lasts until you close this tab.':'Save unavailable. Your current progress is temporary.';
   const brief=$('dd-kit-line');brief.textContent='';
   DDCareer.kit().forEach(id=>{const c=DDCareer.find(id),b=mk('span','dd-mini'); b.append(ddArt(id,'dd-mini-icon'),mk('b','',c.name),mk('em','',c.at));brief.append(b)});
   const next=$('dd-next');
