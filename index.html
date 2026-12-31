@@ -396,9 +396,6 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 @container(max-width:680px){#pack-list{grid-template-columns:minmax(0,1fr);padding:10px}#pack-panel button{padding:7px 9px}#pack-banner{padding:9px}#pack-stats{font-size:12px}.bag-icon.rifle{width:28px}.bag-row{gap:6px;padding:7px}#pack-msg{padding:8px 10px}}
 @container(max-width:370px){#pack-panel button{font-size:13px}#pack-stats{font-size:11px}.bag-desc b{font-size:14px}.bag-column .bag-icon{width:23px}#pack-panel #pack-return{padding:7px 9px}}
 
-/* Scorched identification and the hook's physical state */
-#cable-state{position:absolute;top:0;left:0;pointer-events:none;background:#13190ded;color:#d4ff7e;border:1px solid #a0cc51a8;font:700 12px/1.1 var(--font);letter-spacing:.06em;padding:3px 7px;border-radius:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
-#cable-state{top:calc(50% + 35px);left:50%;transform:translateX(-50%);color:#caecff;background:#101b22da;border-color:#8ad6ff88}
 /* Touch stick. Its center moves only on over-travel. */
 #stage.in-touch #joy{width:45%;touch-action:none}
 #stage.in-touch #look{touch-action:none}
@@ -502,7 +499,7 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 <div id="tr"><button id="bview">3rd person</button><span id="trr"><span id="fps"></span><button id="bpack" aria-label="Open backpack" title="Backpack (Tab or I)">Pack 0/16</button><button id="bpause" aria-label="Pause">II</button></span></div>
 <div id="streaks"><button class="sk" id="sk0"><i></i><b>Recon</b></button><button class="sk" id="sk1"><i></i><b>Airstrike</b></button><button class="sk" id="sk2"><i></i><b>Overdrive</b></button></div>
 <div id="cross"><i></i><i></i><i></i><i></i></div><div id="hm"></div><div id="lock" hidden></div>
-<div id="cable-state" hidden></div><div id="feed"></div><div id="big"></div><div id="toast"></div>
+<div id="feed"></div><div id="big"></div><div id="toast"></div>
 <div id="xbar" hidden><i></i><b>Extracting</b></div>
 <div id="vig"></div><div id="odv"></div><div id="dmg"></div>
 <div id="hp"><i></i><b>100</b></div><div id="ammo"></div>
@@ -2205,6 +2202,7 @@ function dmgVoxel(x, y, z) {
 }
 function dmgReset() {
   DMG.fill(0); dmgCount = 0; waitingBodies.length = 0;
+  Foundation.reset();
   // Peers can have different collapse histories before joining this raid.
   if (ITOUCH.length !== ISTK.length) ITOUCH = new Int32Array(ISTK.length);
   for (const s of subs) s.dmg = false;
@@ -2527,9 +2525,10 @@ function carve(wx, wy, wz, r, mode, src, replay) {
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
     const o = x * XS + z * ZS, ddx = x + .5 - cx, ddz = z + .5 - cz, d2h = ddx * ddx + ddz * ddz;
     if (d2h > rm * rm) continue;
-    const before = n;
+    const before = n, protectPad = y0 < GY + 4 && Foundation.pad(x,z);
     for (let y = y0; y <= y1; y++) {
       const m = vox[o + y]; if (m === 0) continue;
+      if (protectPad && y < GY + 4) continue;
       const mm = m & 31;
       const ddy = y + .5 - cy, d2 = d2h + ddy * ddy; let er = mode === 2 ? rv : rv * tab[mm];
       if (lob && d2 > er * er * .58 && d2 < er * er * 1.72) er *= 1.03 + .12 * Math.sin(ddx * la + p1) * Math.cos(ddy * la * 1.3 + p2) + .08 * Math.sin(ddz * la * 1.7 + p3 + ddx * la * .6) + .1 * ((lhash(x, y, z) & 255) / 255 - .5);
@@ -2550,7 +2549,7 @@ function carve(wx, wy, wz, r, mode, src, replay) {
   // and then, the more often the nearer the gun comes to managing it outright. So any gun gets through anything, given time.
   if (mode === 0 && n === 0) {
     const x = Math.floor(cx), y = Math.floor(cy), z = Math.floor(cz);
-    if (x >= 2 && x <= WX - 3 && z >= 2 && z <= WZ - 3 && y >= BEDV && y < WY) {
+    if (x >= 2 && x <= WX - 3 && z >= 2 && z <= WZ - 3 && y >= BEDV && y < WY && !(y < GY+4 && Foundation.pad(x,z))) {
       const p = x * XS + z * ZS + y, m = vox[p];
       if (m !== 0) { const q = clamp(rv * INVT[m & 31] / .72, .5, 1); if (replay || R() < q * q * q) { vox[p] = 0; n = 1; frame |= FRAME[m]; CARVED[0] = x; CARVED[1] = y; CARVED[2] = z; CARVED[3] = m; carvedN = 1; } }
     }
@@ -2561,6 +2560,7 @@ function carve(wx, wy, wz, r, mode, src, replay) {
   if (n || changed) {
     if (n && bx < 0) { ax = bx = CARVED[0]; ay = by = CARVED[1]; az = bz = CARVED[2]; }
     if (n) worldEdited(ax, ay, az, bx, by, bz, true);
+    if (n) Foundation.mark(ax,ay,az,bx,by,bz);
     if (changed) markRegion(x0, y0, z0, x1, y1, z1);
     if (panels && n) for (const panel of panels) dropDeckPanel(panel);
     if (!replay && shared) CoopHits.cut(wx, wy, wz, r, mode);
@@ -2900,6 +2900,7 @@ function bodyBlocked(b, dv) {
 // floor directly underneath. Replay already runs this exact structure tick,
 // so a second network cut would apply the same impact twice.
 function shearDeck(b, dv, speed) {
+  if (b.foundation) return Foundation.impact(b,dv,speed);
   if (b.punched || speed < 12 || b.n < 96 || b.points > 1600) return false;
   const power = Math.min(9, b.load * speed * speed * .004);
   if (power < 1) return false;
@@ -2930,6 +2931,7 @@ function shearDeck(b, dv, speed) {
   const x1 = b.x0+b.sx-1, z1 = b.z0+b.sz-1;
   dmgSubs(b.x0,low,b.z0,x1,high+1,z1);
   worldEdited(b.x0,low,b.z0,x1,high,z1,true);
+  Foundation.mark(b.x0,low,b.z0,x1,high,z1);
   slabImpact(b,high+1,broken,speed);
   return !bodyBlocked(b,dv-1);
 }
@@ -2946,9 +2948,9 @@ function bodiesStep(dt) {
       // Use the speed at the actual contact plane, independent of how
       // much of this frame would have carried the slab past it.
       if (!b.punched) {
-        const speed = Math.sqrt(Math.min(45 * 45,b.startV * b.startV - 34 * dv * VS));
+        const speed = Math.sqrt(Math.max(0,Math.min(45 * 45,b.startV * b.startV - 34 * dv * VS) - (b.loss || 0)));
         if (shearDeck(b,dv,speed)) {
-          b.off = dv * VS; b.vy = -speed * .42; b.wx *= -.45; b.wz *= -.45;
+          b.off = dv * VS; b.vy = -speed * (b.foundation && !b.punched ? b.retain : .42); b.wx *= -.45; b.wz *= -.45;
           continue;
         }
         b.vy = -speed;
@@ -2975,7 +2977,7 @@ function bodyModel(b) {
 // Whatever hangs over open air keeps going down to the next thing below, which can be a whole deck lower.
 function crumble(b, dv) {
   let seed = lhash(b.x0, b.y0 + dv, b.z0);
-  const roll = CoopHits.active() ? () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 : R;
+  const roll = b.foundation || CoopHits.active() ? () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 : R;
   const ex0 = b.x0 - 3, ez0 = b.z0 - 3, ex1 = b.x0 + b.sx + 3, ez1 = b.z0 + b.sz + 3, eyT = Math.min(WY - 1, b.y0 + dv + b.sy + 8);
   const sx = b.sx, sz = b.sz, nk = sx * sz, start = new Int32Array(nk + 1);
   for (let k = 0; k < nk; k++) start[k + 1] = start[k] + b.cnt[k];
@@ -2988,6 +2990,7 @@ function crumble(b, dv) {
     const o = x * XS + z * ZS; let y = clamp(b.y0 + b.bot[k] + dv, 1, WY - 2);
     while (y < WY - 2 && vox[o + y] !== 0) y++;
     while (y > 1 && vox[o + y - 1] === 0) y--;
+    if (y < GY+16 && Foundation.pad(x,z)) continue;
     if (y < LAVAV - 3) { lavaTook(x, z); continue; }   // straight into the lava: gone
     const kk = Math.max(1, Math.round(Math.min(cn * .42, 5 + cn * .1) + roll() - .5)); let top = -1;
     for (let i = 0; i < kk && y + i < WY - 2 && vox[o + y + i] === 0; i++) { const m = mats[start[k] + ((roll() * cn) | 0)]; vox[o + y + i] = roll() < .35 || frameMat(m) ? M.RUBBLE : m; mine.add(o + y + i); top = y + i; }   // only into open air: nothing that stands there is written over
@@ -3001,6 +3004,7 @@ function crumble(b, dv) {
       const nx = x + DX4[d], nz = z + DZ4[d]; if (nx < 2 || nz < 2 || nx > WX - 3 || nz > WZ - 3) continue;
       const no = nx * XS + nz * ZS; if (vox[no + t] !== 0) continue;
       let ny = t; while (ny > 1 && vox[no + ny - 1] === 0) ny--;
+      if (ny < GY+16 && Foundation.pad(nx,nz)) continue;
       if (t - ny >= 2 && t - ny < 24) { vox[no + ny] = vox[o + t]; vox[o + t] = 0; mine.delete(o + t); mine.add(no + ny); const nkey = nx * WZ + nz; if (!tops.has(nkey) || tops.get(nkey) < ny) tops.set(nkey, ny); t--; tops.set(key, t); if (t < 1 || !mine.has(o + t)) break; }
     }
   }
@@ -3024,10 +3028,11 @@ function structureStep(dt, hostTime) {
   // one device draws at 30 Hz and another at 120 Hz.
   if (CoopHits.guest() && hostTime === undefined) return;
   const now = hostTime === undefined ? T : hostTime;
-  if (CoopHits.host() && (frameQ.length || structQ.length || fbodies.length || waitingBodies.length ||
+  if (CoopHits.host() && (frameQ.length || structQ.length || fbodies.length || waitingBodies.length || Foundation.pending() ||
       buildings.some(b => b.alive && b.dirty && now - b.t > .25))) CoopHits.structure(dt, now);
   let guard = 0;
   while (frameQ.length && guard++ < 8) { const z1 = frameQ.pop(), y1 = frameQ.pop(), x1 = frameQ.pop(), z0 = frameQ.pop(), y0 = frameQ.pop(), x0 = frameQ.pop(); checkFrame(x0, y0, z0, x1, y1, z1); }
+  if (Foundation.pending()) Foundation.step(dt);
   if (structQ.length) {
     // All edits in this batch see the same anchors. Reuse the visit marks,
     // then resolve detachments and clear them before other physics runs.
@@ -3233,6 +3238,195 @@ function crumbleBurst(b, dv, nd, big) {
     debrisVoxel(b.x0 + (c & 255), b.y0 + ((c >> 8) & 255) + dv, b.z0 + ((c >> 16) & 255), c >>> 24, lx / ll * q + fxr(-1.6, 1.6), fxr(1, 3.2 + vi * .16), lz / ll * q + fxr(-1.6, 1.6), big ? 1.4 : 1);
   }
 }
+
+// The steel grid divides each district into nine suspended bays. A panel
+// can tear away from its beams before its last corner loses connectivity.
+// Only edits and the ordered structural tick affect this state. A guest
+// sees the same warning window and replays the fall without a second cut.
+const Foundation = (() => {
+  const dirty = new Map(), failing = new Map();
+  const stats = {released:0, impacts:0, crushed:0, cascades:0, floorHits:0};
+  function reset() {
+    dirty.clear(); failing.clear();
+    for (const k in stats) stats[k]=0;
+  }
+  // Protect the usable centre of each exit disk, not the streets leading
+  // to it. Even a strike above the exit must leave room for a whole squad.
+  function pad(x,z) {
+    for (const e of EXITS) {
+      const dx=x+.5-vxOf(e[0]), dz=z+.5-vzOf(e[1]);
+      if (dx*dx+dz*dz<=13*13) return true;
+    }
+    return false;
+  }
+  const edge = i=>BLK[i/3|0]+GLN[i%3];
+  const end = i=>BLK[i/3|0]+GLN[i%3+1];
+  function mark(x0,y0,z0,x1,y1,z1,shock=0) {
+    for(let L=1;L<NLAY;L++){
+      const y=YD(L);
+      if(y0>=y || y1<y-6)continue;
+      for(let i=0;i<9;i++){
+        if(x1<edge(i)||x0>end(i)+1)continue;
+        for(let j=0;j<9;j++){
+          if(z1<edge(j)||z0>end(j)+1)continue;
+          const key=L*81+i*9+j;
+          if(!failing.has(key))dirty.set(key,Math.max(shock,dirty.get(key)||0));
+        }
+      }
+    }
+  }
+  function inspect(key,shock) {
+    const i=key/9%9|0, j=key%9;
+    const x0=edge(i)+2, z0=edge(j)+2, x1=end(i), z1=end(j);
+    const sx=x1-x0, sz=z1-z0, y=YD(key/81|0), n=sx*sz;
+    // Measure the surviving section of each steel rail, not the amount
+    // of damage effects on it. A fully severed web counts as a broken side.
+    let steel=0, flange=0, lostSides=0;
+    function rail(x,z,stride,width,length) {
+      let minimum=10;
+      for(let u=0;u<length;u++) {
+        const base=x*XS+z*ZS+y-6+u*stride;
+        if(vox[base]===M.GIRDER && vox[base+width]===M.GIRDER)flange++;
+        let cross=0;
+        for(let k=0;k<5;k++){
+          if(vox[base+k]===M.GIRDER)cross++;
+          if(vox[base+k+width]===M.GIRDER)cross++;
+        }
+        minimum=Math.min(minimum,cross);steel+=cross;
+      }
+      if(minimum<2)lostSides++;
+    }
+    rail(x0-2,z0,ZS,XS,sz);rail(x1,z0,ZS,XS,sz);
+    rail(x0,z0-2,XS,ZS,sx);rail(x0,z1,XS,ZS,sx);
+    // Other structures (including the trapdoor) have no such steel grid.
+    if(flange<4)return;
+    let mass=0, solid=0, feet=0;
+    for(let x=x0;x<x1;x++)for(let z=z0;z<z1;z++){
+      const p=x*XS+z*ZS+y-4;
+      if((vox[p]&31)===M.CONCRETE)feet++;
+      let cells=0;
+      for(let k=0;k<4;k++)if(vox[p+k])cells++;
+      mass+=cells;
+      if(cells>=3)solid++;
+    }
+    // An open girder bay or a pile of rubble is not a new foundation.
+    if(feet<16 || mass<96)return;
+    const cost=1-(solid+mass*.25)/(2*n), web=1-steel/(20*(sx+sz));
+    const crush=shock>=.64 && cost>.06;
+    if(!crush && cost<.4 && lostSides<3 && web<.5 &&
+       !(lostSides>=2 && cost>.12) && !(web>.2 && cost>.18))return;
+    if(crush)stats.cascades++;
+    const wx=wxOf((x0+x1)*.5),wz=wxOf((z0+z1)*.5),wy=wyOf(y);
+    // Leading cracks make the perimeter visible before the surface drops.
+    for(let k=0;k<Math.max(sx,sz);k++) {
+      const t=lhash(x0+k,y,z0)&1;
+      if(k<sx){dmgVoxel(x0+k,y-1,z0+t);dmgVoxel(x0+k,y-1,z1-1-t)}
+      if(k<sz){dmgVoxel(x0+t,y-1,z0+k);dmgVoxel(x1-1-t,y-1,z0+k)}
+    }
+    dmgSubs(x0,y-1,z0,x1,y,z1);markRegion(x0,y-1,z0,x1,y,z1);
+    sfxAt('creak',wx,wy,wz,1.2);
+    for(let k=0;k<8;k++){
+      const x=wxOf(k&1?x0:x1), z=wxOf(z0+(k>>1)*sz/3);
+      dust(x,wy+.12,z,.95,.74,.65,.54,.6);
+      sparks(x,wy-.6,z,0,-1,0,3);
+    }
+    failing.set(key,{x0,x1,z0,z1,y,sx,sz,time:crush?.15:.36});
+  }
+  function release(b) {
+    const {x0,x1,z0,z1,sx,sz,y}=b;
+    const cells=new Int32Array(sx*sz*4);
+    let n=0;
+    for(let x=x0;x<x1;x++)for(let z=z0;z<z1;z++){
+      const p=x*XS+z*ZS+y-4;
+      for(let k=0;k<4;k++){
+        const m=vox[p+k];
+        if(!m || frameMat(m))continue;
+        cells[n++]=(x-x0)|(k<<8)|((z-z0)<<16)|(m<<24);
+        vox[p+k]=0;
+      }
+    }
+    if(!n)return;
+    // Mark the exact support loss so buildings, actors, caches, and loose
+    // weapons above it are reconsidered by the ordinary world systems.
+    worldEdited(x0,y-4,z0,x1-1,y-1,z1-1,true);
+    // Immediately reveal a gap under the local runner. Leave distant
+    // chunks to the normal frame budget, especially on a replay catch-up.
+    const px=vxOf(P.x),pz=vzOf(P.z);
+    if(px>=x0&&px<x1&&pz>=z0&&pz<z1&&Math.abs(P.y-wyOf(y))<3)
+      remeshRegionNow(px,y-4,pz,px,y-1,pz,1);
+    spawnBody(cells,n,x0,y-4,z0,sx,4,sz,-1.5);
+    const body=fbodies[fbodies.length-1];
+    body.foundation=true;
+    stats.released++;
+    const x=wxOf(x0+sx*.5),z=wxOf(z0+sz*.5);
+    sfxAt('collapse',x,wyOf(y),z,1.25);
+    shakeAt(x,wyOf(y),z,1.1);
+  }
+  function step(dt) {
+    // Fixed work quotas are replayable even with very different frame rates.
+    let scans=12, drops=2;
+    for(const [key,shock] of dirty) {
+      dirty.delete(key);inspect(key,shock);
+      if(!--scans)break;
+    }
+    for(const [key,b] of failing) {
+      b.time-=dt;
+      if(b.time>0 || !drops || fbodies.length>=MAX_FALLING-4)continue;
+      failing.delete(key);release(b);drops--;
+    }
+  }
+  // Project the actual occupied footprint onto the obstacle. A thin roof
+  // absorbs part of the energy, a pylon can catch it, and a sufficiently
+  // heavy floor can shear a second bay. The steel perimeter carries on.
+  function impact(b,dv,speed) {
+    if(b.punched || speed<5 || b.n<96)return false;
+    const y=b.y0+dv, L=Math.max(0,Math.floor((y-GY+3)/LAYV)), deck=YD(L);
+    const floor=y<=deck+(L?0:11);
+    const pressure=Math.min(10,b.load*speed*speed*.004);
+    const shock=b.n*speed*speed/1100000;
+    let low=WY, high=0, removed=0;
+    for(let i=0;i<b.points;i++){
+      const p=b.base[i]+dv-1;
+      const x=p/XS|0,z=(p/ZS|0)%WZ,h=p%WY;
+      if(h<BEDV || (!L&&pad(x,z)))continue;
+      const tx=(x+.5-b.x0)/b.sx-.5,tz=(z+.5-b.z0)/b.sz-.5;
+      const shape=1.22-1.95*(tx*tx+tz*tz)+(lhash(x,deck,z)&127)*.001;
+      let energy=floor?pressure*shape:Math.min(18,6+2*pressure);
+      // Plough through the obstacle's upper storey, rather than registering
+      // a separate hard landing for each step of a roof, tree or staircase.
+      const bottom=floor?(L?deck-4:Math.max(BEDV,h-4)):Math.max(deck,h-11);
+      for(let k=0;h-k>=bottom;k++){
+        const m=vox[p-k], type=m&31;
+        if(!m)continue;
+        if(frameMat(m)||type===M.BARREL)break;
+        if((energy-=MATDEF[type][3])<0)break;
+        vox[p-k]=0;dmgVoxel(x,h-k,z);
+        low=Math.min(low,h-k);high=Math.max(high,h-k);
+        if((removed++&31)===0)debrisVoxel(x,h-k,z,m,fxr(-3,3),fxr(-5,1),fxr(-3,3),1.15);
+      }
+    }
+    if(!removed)return false;
+    const x1=b.x0+b.sx-1,z1=b.z0+b.sz-1;
+    stats.crushed+=removed;
+    stats.impacts++;
+    dmgSubs(b.x0,low,b.z0,x1+1,high+1,z1+1);
+    worldEdited(b.x0,low,b.z0,x1,high,z1,true);
+    if(floor){
+      b.punched=true;
+      stats.floorHits++;
+      if(L)mark(b.x0,low,b.z0,x1,high,z1,shock);
+    } else {
+      // A narrow railing takes almost no momentum. A dense concrete roof
+      // can arrest the fall outright.
+      const loss=Math.min(.68,removed/(4*b.n));
+      b.retain=Math.sqrt(1-loss);
+      b.loss=(b.loss||0)+speed*speed*loss;
+    }
+    if(floor||removed>60)slabImpact(b,high+1,removed,speed);
+    return !bodyBlocked(b,dv-1);
+  }
+  return {reset,mark,step,pad,impact,stats,pending:()=>dirty.size+failing.size};
+})();
 
 // Fixed distance operations keep quarter-metre cuts identical on mobile and desktop.
 const mapDistance=(x,z)=>Math.sqrt(x*x+z*z);
@@ -3481,12 +3675,23 @@ function genLobby() {
   for (const [x0, z0, x1, z1] of [[a, a, b, a + 1], [a, b - 1, b, b], [a, a, a + 1, b], [b - 1, a, b, b]]) { fill(x0, y - 2, z0, x1, y - 1, z1, M.GIRDER); fill(x0, yb - 2, z0, x1, yb - 1, z1, M.GIRDER); }
   for (const [cx, cz] of [[191, a + 2], [191, b - 3], [a + 2, 191], [b - 3, 191], [191, 191]]) fill(cx, yb - 1, cz, cx + 1, yb - 1, cz + 1, M.LAMP);
   fill(a + 2, y - 2, a + 2, b - 2, y - 2, b - 2, M.METAL);
-  for (let x = a + 2; x <= b - 2; x++) for (let z = a + 2; z <= b - 2; z++) { const e = Math.min(x - a, b - x, z - a, b - z); vox[x * XS + z * ZS + y - 1] = e < 6 && ((x + z) >> 2 & 1) ? M.PAINT : e < 6 ? M.DARK : M.METAL; }
-  // rail with an opening in the middle of each side
-  for (let t = a; t <= b; t++) {
-    if (Math.abs(t - 191.5) < 8) continue;
-    const post = (t - a) % 6 === 0 || t === b;
-    for (const [x, z] of [[t, a], [t, b], [a, t], [b, t]]) { const o = x * XS + z * ZS; if (post) vox.fill(M.METAL, o + y, o + y + 4); else vox[o + y + 3] = M.METAL; }
+  for (let x = a + 2; x <= b - 2; x++) for (let z = a + 2; z <= b - 2; z++) {
+    const e = Math.min(x - a, b - x, z - a, b - z);
+    const u = Math.abs(x - 191.5), v = Math.abs(z - 191.5);
+    const grate = Math.min(u,v)<5 && Math.max(u,v)>9;
+    vox[x * XS + z * ZS + y - 1] = grate || Math.min(u,v)<1 ? M.DARK :
+      e < 6 ? (((x + z) >> 2 & 1) ? M.PAINT : M.DARK) : M.METAL;
+  }
+  // The arena's holding cage. Steel bars on 75 cm centres leave 50 cm
+  // between them. Four 4 m gates stay clear even before the hatch opens.
+  for (let t = a+2; t <= b-2; t++) {
+    const n = Math.abs(t - 191.5) - 8.5;
+    if (n<0) continue;
+    for (const [x, z] of [[t, a], [t, b], [a, t], [b, t]]) {
+      const o = x * XS + z * ZS + y;
+      if (n%3===0) vox.fill(n===0 ? M.METAL : M.DARK, o, o+14);
+      vox[o+3]=vox[o+10]=M.METAL;
+    }
   }
 }
 // the trapdoor goes: everything inside the rim of the drop-zone floor
@@ -4440,6 +4645,11 @@ const DDFoley = (() => {
     magmaWind: [.66,.95,12,.22,'rush',.66],
     scrape:    [.31,.51,4,.2,'stride',.34],
     emberStep: [.4,.56,5,.2,'stride',.39],
+    raiderBoot:[.29,.66,6,.135,'boots',.37],
+    wardenStep:[.58,.76,11,.24,'giant',.52],
+    mawStep:   [.65,.8,12,.24,'giant',.54],
+    ironRaise: [.81,.73,12,.54,'raise',.48],
+    mawRaise:  [.83,.76,12,.54,'raise',.48],
     step:      [.21,.54,5,.1,'foot',.25],
     land:      [.42,.74,5,.11,'footfall',.39],
     magOut:    [.20,.65,5,.07,'mag',.31],
@@ -4542,6 +4752,37 @@ const DDFoley = (() => {
       strike(.041,.46,113,.029);grit(.05,.67,660,2100,.013);
       grit(.085,.49,350,1140,.029);
       if(hot){grit(.069,.43,47,316,.127);ember(.1,.44);ember(.19,.31)}
+    }else if(key==='raiderBoot'){
+      // A stiff heel, sole rolling through grit, and a short buckle rattle.
+      grit(.001,.81,67,442,.027);strike(.005,.27,112,.024);
+      grit(.039,.55,112,826,.04,.005);grit(.067,.31,466,2150,.041,.011);
+      const late=.106+noise()*.014;
+      strike(late,.086,642,.014);strike(late+.011,.073,941,.009);
+    }else if(key==='wardenStep'||key==='mawStep'){
+      // Slow pressure wave and a higher short impact for phone speakers.
+      const iron=key==='wardenStep';
+      grit(.001,.86,51,435,.08);strike(.005,.54,iron?72:57,.077);
+      strike(.014,.29,iron?136:109,.046);grit(.03,.8,130,850,.056);
+      grit(.067,.52,40,240,.14,.022);
+      for(let i=0;i<4;i++){
+        const t=.055+.043*i+.015*noise(),v=.27-.04*i;
+        if(iron){
+          grit(t,v,490,1780,.014);strike(t,.63*v,331,.035);strike(t+.01,.45*v,697,.02);
+        }else ember(t,v);
+      }
+    }else if(key==='ironRaise'||key==='mawRaise'){
+      // The Warden pulls his chains tight. Maw's cracks vent in a rising roar.
+      const iron=key==='ironRaise';
+      grit(.007,.57,96,560,.31,.059);grit(.28,.71,62,297,.21,.077);
+      for(let i=0;i<8;i++){
+        const t=.018+i*.12-i*i*.0067,v=.25+.046*i;
+        if(iron){
+          grit(t,v,290,1870,.017);strike(t,.32*v,279,.066);strike(t+.012,.26*v,711,.031);
+        }else{
+          grit(t,v,73,920,.089,.023);strike(t,.44*v,75+i*6,.064);
+          ember(t+.023,.41*v);
+        }
+      }
     }else if(['scrape','emberStep','step','land'].includes(key)){
       const enemy=key==='scrape'||key==='emberStep',heavy=key==='land';
       grit(.002,.8,46,352,heavy?.068:.027);
@@ -4630,13 +4871,13 @@ const DDFoley = (() => {
       window.requestIdleCallback(prime);
     }
   }
-  function play(key,vol=1,d=0,pan=0){
+  function play(key,vol=1,d=0,pan=0,covered=false){
     const params=spec[key];
     if(!Array.isArray(params))return false;
     if(!AC||AC!==mixer||!DDAudio.volume()||AC.state!=='running'||document.hidden||!Number.isFinite(vol+d+pan)||vol<=0)return true;
     const [,gain,range,gap,group]=params;
     const now=AC.currentTime;
-    const limit=group==='rush'?12:group==='bite'?11:group==='voice'?10:8;
+    const limit=group==='rush'?12:group==='bite'||group==='raise'?11:group==='voice'?10:8;
     if(active.size>=limit||now<(gate.get(group)??-1)||d>range*2.9)return true;
     const amt=clamp(vol,0,1.3)*gain/(1+(d/range)**2);
     if(amt<.025)return true;
@@ -4647,9 +4888,9 @@ const DDFoley = (() => {
       source.playbackRate.value=.939+.12*fxR();
       level=AC.createGain();level.gain.value=amt;
       let node=source;
-      if(d>4&&AC.createBiquadFilter){
+      if((d>4||covered)&&AC.createBiquadFilter){
         filter=AC.createBiquadFilter();filter.type='lowpass';
-        filter.frequency.value=710+5200/(1+.16*d);filter.Q.value=.28;
+        filter.frequency.value=covered?760:710+5200/(1+.16*d);filter.Q.value=.28;
         node.connect(filter);node=filter;
       }
       if(Math.abs(pan)>.035&&AC.createStereoPanner){
@@ -4696,10 +4937,10 @@ const DDFoley = (() => {
       }
       walker=player;lastFoot=foot;loading=player.reload>0;
     }
-    if(w?w.time<2.9:player.safe||!player.alive)return;
+    if(!w||w.time<2.9)return;
     let dist=13, danger=null;
-    for(const a of (w?w.all:actors)){
-      if(w?a.bot!==1||!a.hp:!a.alive||a.kind!==K_ZOM||!a.ai?.aggro)continue;
+    for(const a of w.all){
+      if(a.bot!==1||!a.hp)continue;
       if(Math.abs(player.y-a.y)>3.75)continue;
       const d=Math.hypot(player.x-a.x,player.y-a.y,player.z-a.z);
       if(d<dist){danger=a;dist=d}
@@ -4709,7 +4950,7 @@ const DDFoley = (() => {
     const dx=danger.x-player.x,dz=danger.z-player.z;
     const side=(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw))/(dist||1);
     if(dist<6.7)pressure=now+1.4;
-    const moving=w?danger.ground&&tracker===danger&&danger.step>stride:danger.onG&&danger.spd>1;
+    const moving=danger.ground&&tracker===danger&&danger.step>stride;
     tracker=danger;stride=danger.step;
     if(dist<8.4&&dist>1.28&&now>nextStep&&moving){
       play(hot?'emberStep':'scrape',.95,dist,side);
@@ -4717,13 +4958,15 @@ const DDFoley = (() => {
     }
     // Tower calls already have a positional groan on acquisition. Foundry
     // replicates movement and attacks, so derive its call locally instead.
-    if(w&&now>=nextBreath&&dist<10.5){
+    if(now>=nextBreath&&dist<10.5){
       play(hot?'magmaGroan':'groan',.81,dist,side);
       nextBreath=now+4+fxR()*3;
     }
   }
   function field(){
-    if(mode==='play'&&!pauseMenuOpen())scan(null,P);
+    if(mode!=='play'||pauseMenuOpen())return;
+    scan(null,P);
+    if(FoeAudio.step())pressure=AC.currentTime+1.4;
   }
   return {reset,play,field,scan,heat:()=>AC&&AC.currentTime<pressure,
     depth:()=>AC&&AC.currentTime-lastScan<.62?depth:0};
@@ -6664,6 +6907,7 @@ function actorFrames(a) {
 // shaded, cos the headgear, face wear and pack it has on in place of the standard ones, gcol the finish of its guns.
 const HEAD_FRAME = new Float32Array(12);
 function drawActor(a, grp, lod) {
+  if (a.titan) return Titans.draw(a,grp,lod);
   actorFrames(a);
   if (!a.alive && a.kind !== K_PLY && grp === GW && !lod) Fallen.pose(a);
   BladeAnim.draw(a, grp);
@@ -6697,6 +6941,7 @@ function drawActor(a, grp, lod) {
 }
 // cheap landmarks used for hit tests, line of sight and aim assist: feet end, upper chest, head
 function actorPoints(a) {
+  if (a.titan) return Titans.points(a);
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), Fx = -sy, Fz = -cy, pr = a.pr, cr = a.cr;
   const hip = lerp(lerp(.93, .62, cr), .17, pr), aT = lerp(.1 + .35 * cr + (a.kind === K_ZOM ? .32 : 0), PI / 2, pr), off = -.05 * cr - .25 * pr;
   const ox = a.x + Fx * off, oy = a.y + hip, oz = a.z + Fz * off, sT = Math.sin(aT), cT = Math.cos(aT), aH = lerp(aT * .5, .6, pr);
@@ -6722,6 +6967,7 @@ function raySeg(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, r) {
   SEG_S = s; return Math.max(0, t - Math.sqrt(r * r - d2));
 }
 function rayActor(a, ox, oy, oz, dx, dy, dz, maxT) {
+  if (a.titan) return Titans.ray(a,ox,oy,oz,dx,dy,dz,maxT);
   const mx = a.nx - ox, my = a.ny - oy, mz = a.nz - oz, tc = mx * dx + my * dy + mz * dz;
   if (tc < -1.6 || tc > maxT + 1.6 || mx * mx + my * my + mz * mz - tc * tc > 2.9) return -1;
   let best = -1, zone = 1;
@@ -7004,6 +7250,7 @@ function impactCut(a,index,dx,dy,dz,power) {
   bloodBurst(x,y,z,dx,dy,dz,1.25*power,zom);
 }
 function impactHit(a,zone,x,y,z,dx,dy,dz,damage,w) {
+  if (a.titan) return Titans.hit(a,x,y,z,dx,dy,dz);
   if (a.hp<=0 && a.kind!==K_PLY) Fallen.strike(a,zone,x,z,dy,damage/55);
   if (!impactLevel || a.kind===K_PLY) return;
   const power=clamp(damage/42,.5,1.9);
@@ -7018,6 +7265,7 @@ function impactHit(a,zone,x,y,z,dx,dy,dz,damage,w) {
   if (i>=0) impactCut(a,i,dx,dy,dz,power);
 }
 function impactBlast(a,dx,dy,dz,strength) {
+  if (a.titan) return Titans.hit(a,a.nx,a.ny,a.nz,dx,dy,dz);
   if (a.hp<=0 && a.kind!==K_PLY) Fallen.strike(a,-1,a.x-dx,a.z-dz,1,1+strength);
   if (!impactLevel || a.kind===K_PLY) return;
   const d=Math.hypot(dx,dy,dz)||1; dx/=d;dy/=d;dz/=d;
@@ -7036,6 +7284,7 @@ function impactFinish(a,k,dx,dz) {
   dx*=inv; dz*=inv;
   bloodBurst(AFR[21],AFR[22],AFR[23],dx,y*inv,dz,1.7,a.kind===K_ZOM);
   if (impactLevel<2) return;
+  if(k===FULL_NELSON)return; // The hold ends in a body slam.
   // Hurl, flip, skyward, ground slam. Use the final pose of each hold.
   impactCut(a,[1,2,0,1][k],dx,y*inv,dz,1.5);
   if (k===3) impactCut(a,2,dx,y*inv,dz,1.65);
@@ -7597,15 +7846,16 @@ function impact(x, y, z, nx, ny, nz, m, cv, src) {
   if (impactSnd < 3) { impactSnd++; sfxAt(MATSND[mm] || 'stone', x, y, z, .8); }
 }
 function hitActor(a, dmg, zone, dx, dy, dz, hx, hy, hz, src, d) {
-  if (!a.alive || a.fin || !(dmg > 0) || CoopHits.guest()) return;
-  dmg *= zone === 0 ? (a.kind === K_ZOM ? 3 : 2.6) : zone === 1 ? 1 : .7;
+  if (!a.alive || a.safe || a.fin || !(dmg > 0) || CoopHits.guest()) return;
+  dmg *= a.titan ? (zone===0 ? 1.85 : zone===1 ? 1 : .78) :
+    zone === 0 ? (a.kind === K_ZOM ? 3 : 2.6) : zone === 1 ? 1 : .7;
   a.hp -= dmg;
   if (CoopHits.host()) CoopHits.wound(a, src, zone, hx, hy, hz, dx, dy, dz, dmg, d);
   impactHit(a, zone, hx, hy, hz, dx, dy, dz, dmg, d);
   a.flinch = 1;
   hitPuff(hx, hy, hz, -dx, .2, -dz, 4, impactLevel ? .105 : .3); sfxAt('flesh', hx, hy, hz, .7);
-  if (zone === 2) { a.legDmg += dmg; if (a.legDmg >= 16 && !a.limp) { a.limp = true; if (src === P && a.hp > 0) feed('Leg hit: target limping'); } }
-  if (zone === 3) { a.armDmg += dmg; if (a.armDmg >= 14 && !a.aimBad) { a.aimBad = true; if (src === P && a.hp > 0) feed(a.kind === K_ZOM ? 'Arm hit: weaker swing' : 'Arm hit: aim thrown off'); } }
+  if (zone === 2) { a.legDmg += dmg; if (a.legDmg >= (a.titan?135:16) && !a.limp) { a.limp = true; if (src === P && a.hp > 0) feed('Leg hit: target limping'); } }
+  if (zone === 3) { a.armDmg += dmg; if (a.armDmg >= (a.titan?140:14) && !a.aimBad) { a.aimBad = true; if (src === P && a.hp > 0) feed(a.kind === K_SOL ? 'Arm hit: aim thrown off' : 'Arm hit: weaker swing'); } }
   if (a.ai) aiHurt(a, src);
   if (src === P) hitMarker(zone === 0, a.hp <= 0);
   if (a.hp <= 0) defeat(a, dx, dy, dz, clamp(dmg / 40, .6, 2.2) * (d && d.pel > 1 ? 1.5 : 1), src, zone === 0);
@@ -7613,12 +7863,14 @@ function hitActor(a, dmg, zone, dx, dy, dz, hx, hy, hz, src, d) {
 // put a figure down: it becomes one rigid body pushed along the shot, and lets go of its gun
 function defeat(a, dx, dy, dz, pow, src, head, finish = -1) {
   if (!a.alive || CoopHits.guest()) return;
+  if (a.titan) { pow=.6; a.ai.wind=a.atk=0; }
   a.alive = false; a.hp = 0;
   let l = Math.hypot(dx, dz); if (l < .01) { dx = Math.sin(a.yaw); dz = Math.cos(a.yaw); l = 1; }
   a.dnx = dx / l; a.dnz = dz / l; a.vx = a.dnx * pow * 3; a.vz = a.dnz * pow * 3; a.vy = 1.2 + pow * .9; a.onG = false;
   a.air = pow > 2.4; a.spin = a.air ? fxr(5, 9) : 0; a.dnT = 0; a.h = .5; a.cr = 0; a.sl = 0;
   const w = a.wi[0];
   if (w) { dropGun(w.id, w.mag, Math.max(w.d.mag, Math.round(w.res * .4)), a.x, a.y + 1.1, a.z, a.dnx * 2 + rr(-1, 1), 3 + R() * 2, a.dnz * 2 + rr(-1, 1)); a.wi[0] = null; }
+  if (a.raider) dropRaiderCase(a);
   if (CoopHits.host()) CoopHits.kill(a, src, head, finish);
   onDefeat(a, src, head);
 }
@@ -7704,8 +7956,9 @@ function explode(x, y, z, cv, er, dmg, src, kind) {
   if (kind === 'echo') return;
   for (const p of pickups) { const d = Math.hypot(p.x - x, p.y - y, p.z - z); if (d < er) { const k = (1 - d / er) * 7 / (d + .4); p.vx += (p.x - x) * k; p.vz += (p.z - z) * k; p.vy += 4 * (1 - d / er); p.rest = false; p.spin = rr(-9, 9); } }
   for (let i = 0; i < actors.length; i++) {
-    const a = actors[i], ddx = a.x - x, ddy = a.y + .9 - y, ddz = a.z - z, d = Math.hypot(ddx, ddy, ddz); if (d >= er) continue;
-    if (a.fin) continue;
+      const a = actors[i], ddx = a.x - x, ddy = a.y + (a.titan?a.h*.5:.9) - y, ddz = a.z - z;
+      const d = Math.max(0,Math.hypot(ddx, ddy, ddz)-(a.titan?a.hw:0)); if (d >= er) continue;
+    if (a.fin || a.safe) continue;
     if (a.alive) {
       a.hp -= dmg * (1 - d / er);
       if (CoopHits.host()) CoopHits.wound(a, src, -1, x, y, z, ddx, ddy, ddz, 1 - d / er);
@@ -7957,6 +8210,628 @@ function applyLook(a, w) {
   const f = LOOK[w.finish]; a.gcol = f && f.slot === 'finish' && f.g ? f.g : null;
 }
 
+// Raid perception runs on the machine that simulates the enemies. A sound
+// leaves a point in the world, even if the runner sneaks away before an
+// enemy's next scan. No animation or audio settings affect these samples.
+const Stealth=(()=>{
+  const noises=new WeakMap();
+  function capture(p){
+    if(!CoopFoes.canTarget(p))return;
+    const shot=T-p.lastShot<=.55, foot=T-p.lastFoot<=.55 && p.footRadius>0;
+    if(!shot&&!foot)return;
+    let n=noises.get(p);
+    if(!n)noises.set(p,n={});
+    if(shot&&n.shot?.at!==p.lastShot)n.shot={x:p.x,y:p.y,z:p.z,at:p.lastShot};
+    if(foot&&n.foot?.at!==p.lastFoot)n.foot={x:p.x,y:p.y,z:p.z,at:p.lastFoot,r:p.footRadius};
+  }
+  function sees(a,p,d){
+    const ai=a.ai, zombie=a.kind===K_ZOM, dy=Math.abs(p.y-a.y);
+    if((zombie||a.titan)&&(dy>=(zombie?5:7)||layerOf(a.y)!==layerOf(p.y)))return false;
+    const alert=ai.aggro||ai.alert>0;
+    const t=zombie&&SCORCHED[a.zTier];
+    const range=zombie?(alert?t.chase:t.sight):a.titan?(alert?40:34):(alert?76:50);
+    const prone=p.stance===2, low=prone||p.stance===1;
+    if(d>=range*(prone?.46:low?.72:1))return false;
+    const touch=a.titan?1.85:low?.62:1.15;
+    if(d>touch){
+      const dx=p.x-a.x,dz=p.z-a.z;
+      // Dot product in the actor's own horizontal frame, forward is -Z.
+      const dot=-Math.sin(a.yaw)*dx-Math.cos(a.yaw)*dz;
+      const edge=alert?-.18:zombie?.19:a.titan?.24:.36;
+      if(dot<(edge+(low?.13:0))*Math.sqrt(dx*dx+dz*dz))return false;
+    }
+    const ey=a.titan?a.h*.72:zombie?1.25:lerp(1.5,1,a.cr);
+    const target=Math.min(p.eye||1.6,prone?.52:low?1.15:1.65)*.85;
+    return clearLine(a.x,a.y+ey,a.z,p.x,p.y+target,p.z);
+  }
+  function hears(a,p){
+    const n=noises.get(p);
+    if(!n)return null;
+    function audible(e,stamp,shot){
+      if(!e||e.at!==stamp||T-e.at>.55||T<e.at)return false;
+      if(a.ai.listened===p&&e.at<=a.ai.heardAt)return false;
+      if(layerOf(a.y)!==layerOf(e.y))return false;
+      const r=shot?(a.kind===K_ZOM?SCORCHED[a.zTier].sight+6:a.titan?34:60):e.r;
+      const dx=e.x-a.x,dy=e.y-a.y,dz=e.z-a.z,d2=dx*dx+dy*dy+dz*dz;
+      // Cover muffles steps more than gunfire. At short distances hearing
+      // through the cover is guaranteed, avoiding an extra ray per step.
+      return d2<r*r&&(d2<r*r*(shot?.56:.25)||
+        clearLine(a.x,a.y+1.3,a.z,e.x,e.y+(shot?1.2:.25),e.z));
+    }
+    if(audible(n.shot,p.lastShot,true))return n.shot;
+    if(audible(n.foot,p.lastFoot,false))return n.foot;
+    return null;
+  }
+  function remember(a,pos){
+    const ai=a.ai;
+    ai.lx=pos.x;ai.ly=pos.y;ai.lz=pos.z;
+  }
+  // Used both by co-op target selection and by the actual AI scan.
+  function priority(a,p,d){
+    if(sees(a,p,d))return 0;
+    if(hears(a,p))return 40;
+    return a.ai.runner===p&&(a.ai.alert>0||a.ai.aggro)?70:100;
+  }
+  function sense(a,p,d){
+    const ai=a.ai;
+    ai.sees=false;
+    if(!CoopFoes.canTarget(p))return 0;
+    capture(p);
+    if(sees(a,p,d)){
+      ai.sees=true;
+      ai.listened=p;ai.heardAt=T;
+      remember(a,p);
+      return 2;
+    }
+    const noise=hears(a,p);
+    if(!noise)return 0;
+    ai.listened=p;ai.heardAt=noise.at;
+    remember(a,noise);
+    return 1;
+  }
+  return {capture,priority,sense,remember};
+})();
+
+// Derive footsteps locally from the animated gait on both the host and guests.
+// An idle actor, a repeated network pose or a paused frame cannot retrigger one.
+const FoeAudio=(()=>{
+  let context,scanAt=0,nextFoot=0,nextGiant=0,marks=new WeakMap();
+  function emit(a,key,level){
+    const dx=a.x-P.x,dz=a.z-P.z;
+    const side=(dx*Math.cos(P.yaw)-dz*Math.sin(P.yaw))/(Math.hypot(dx,dz)||1);
+    const d=Math.hypot(dx,a.y-P.y,dz);
+    // Only trace the nearest footfalls we intend to play. A wall dulls
+    // transients while retaining enough low end to hear an ambush coming.
+    const covered=d>1.1&&!clearLine(P.x,P.y+(P.eye||1.6),P.z,a.x,a.y+.66,a.z);
+    DDFoley.play(key,level*(covered?.48:1),d,side,covered);
+  }
+  function step(){
+    if(!AC||AC.state!=='running'||!DDAudio.volume()||document.hidden||P.safe||!P.alive)return false;
+    const now=AC.currentTime;
+    if(context!==AC){
+      context=AC;scanAt=nextFoot=nextGiant=0;marks=new WeakMap();
+    }
+    if(now<scanAt)return false;
+    scanAt=now+.035;
+    let hot=false,nearest=Infinity,giantDist=Infinity,walker=null,giant=null;
+    for(const a of actors){
+      if(!a.alive||a.gone||a.fin||!a.ai||a.ai.resting||a.kind===K_PLY)continue;
+      const dy=a.y-P.y;
+      if(Math.abs(dy)>(a.titan?6:4))continue;
+      const d2=(a.x-P.x)**2+dy*dy+(a.z-P.z)**2;
+      const limit=a.titan?30:a.kind===K_SOL?16:a.lavaZombie?13:11;
+      if(d2>limit*limit)continue;
+      if(a.ai.aggro&&d2<(a.titan?225:45))hot=true;
+      let m=marks.get(a);
+      if(!m){
+        m={foot:-1,raising:false,ready:0};
+        marks.set(a,m);
+      }
+      if(a.titan){
+        const raising=a.ai.wind>0;
+        if(raising&&!m.raising)emit(a,a.titan===1?'ironRaise':'mawRaise',.93);
+        m.raising=raising;
+      }
+      // Network phases wrap at 16, so compare half strides for change.
+      // Per-actor spacing keeps a rush from becoming a machine gun roll.
+      const foot=Math.floor(a.gait*2);
+      if(foot===m.foot)continue;
+      m.foot=foot;
+      if(!a.onG||a.spd<.47||a.ai.wind>0||now<m.ready)continue;
+      m.ready=now+(a.titan?.29:a.kind===K_ZOM?.19:.14);
+      if(a.titan){
+        if(d2<giantDist){giant=a;giantDist=d2}
+      }else if(d2<nearest){
+        nearest=d2;walker=a;
+      }
+    }
+    if(giant&&now>=nextGiant){
+      emit(giant,giant.titan===1?'wardenStep':'mawStep',1);
+      nextGiant=now+.25;
+    }
+    if(walker&&now>=nextFoot){
+      const key=walker.kind===K_SOL?'raiderBoot':walker.lavaZombie?'emberStep':'scrape';
+      emit(walker,key,(.49+.51*clamp(walker.spd/3.7,0,1))*(1-.48*walker.cr));
+      nextFoot=now+.145;
+    }
+    return hot;
+  }
+  return {step};
+})();
+
+// Two prisoners per gate. Keep the centre free for the human squad.
+// The host runs the same collision and navigation code used by the raiders.
+function seedPrisoners() {
+  for (let i = 0; i < 8; i++) {
+    const gate = i & 3, dx = DX4[gate], dz = DZ4[gate], side = i < 4 ? -1 : 1;
+    const a = spawnSoldier(dx * 3.85 - dz * side * .95, LOBBY_Y, dz * 3.85 + dx * side * .95, false);
+    a.prisoner = a.safe = a.onG = true;
+    a.lower = 1;
+    a.pal.set([207, 84, 34, 58, 61, 63]); // prison orange under a salvaged vest
+    a.pal.set([154, 61, 30, 77, 67, 57], 18);
+    a.pal.set([242, 205, 135], 33);
+    a.yaw = a.ai.face = Math.atan2(-dx, -dz) + side * .85;
+
+    // On each seed, one opposing pair of gates looks straight down the
+    // slots in the first deck. Fan the others out along the plaza edges.
+    const aligned = (gate & 1) === mapInfo.flip;
+    const out = aligned ? 14.5 : side < 0 ? 10.5 : 17;
+    let across = side * (aligned ? 3.5 : side < 0 ? 14.5 : 5.5);
+    if (aligned) {
+      // Skip bridges when the generator has roofed over the nearest gap.
+      for (const offset of [3.5, 5.5, 1.5, 7.5, 9.5]) {
+        const x = dx * out - dz * side * offset, z = dz * out + dx * side * offset;
+        if (navHole[(NLAY - 1) * NN + Math.floor(x + HALF) * NAV + Math.floor(z + HALF)] &&
+            boxFree(x, wyOf(YD(NLAY - 1)) - 1.5, z, .45, 10)) {
+          across = side * offset;
+          break;
+        }
+      }
+    }
+    a.ai.launch = {
+      dx, dz, wait: .65 + i * 1.15, time: 0,
+      x: dx * out - dz * across, z: dz * out + dx * across,
+      goal: NLAY - 1 - Number(aligned) - Number(side < 0)
+    };
+    actorPoints(a);
+  }
+}
+
+function prisonerStep(a, dt) {
+  const ai = a.ai, run = ai.launch;
+  let tx = run.dx, tz = run.dz, speed = 6;
+  run.wait -= dt;
+  a.flinch = Math.max(0, a.flinch - dt * 4);
+  if (run.wait > 0 && !drop.open && a.safe) {
+    speed = 0;
+    if (run.wait < .4) faceTo(a, Math.atan2(-tx, -tz), dt, 8);
+  } else if (a.safe && a.x * tx + a.z * tz < 6.4) {
+    // Stay in the gate lane until the runner has cleared the jamb.
+    ai.drop = .6;
+  } else if (!a.onG && run.time === 0) {
+    tx = run.x - a.x; tz = run.z - a.z;
+    const d = Math.hypot(tx, tz) || 1;
+    tx /= d; tz /= d; speed = Math.min(7.3, d * 5);
+    ai.drop = .6;
+  } else {
+    // Bridges and damaged floors can change the landing. Follow the real
+    // walk grid from here. Give control back if attacked or cut off.
+    const L = layerOf(a.y);
+    if (!run.time) ai.drop = 0;
+    run.time += dt;
+    // The walk grid ends at the lip, a body radius before the feet clear it.
+    if (ai.drop > 0) {
+      tx = ai.ddx; tz = ai.ddz;
+    } else if (a.onG && L > run.goal && !ai.alert && run.time < 6 && ai.stuck < .8 && dropNav(L, a.x, a.z)) {
+      tx = NAVD.x; tz = NAVD.z;
+      ai.drop = NAVD.off ? .8 : 0; ai.ddx = tx; ai.ddz = tz;
+    } else if (a.onG) {
+      ai.launch = null; ai.drop = 0; ai.rest = 1.8;
+      return false;
+    } else speed = 0;
+    speed = Math.min(speed, 4.4);
+  }
+  npcMove(a, tx, tz, speed, dt);
+  if (a.y < LOBBY_Y - 1.5) a.safe = false;
+  if (speed > 0) faceTo(a, ai.face = Math.atan2(-tx, -tz), dt, 11);
+  a.pitch = damp(a.pitch, a.onG ? 0 : -.38, 6, dt);
+  return true;
+}
+
+// Rival prisoners enter through the gates. The gold patrols already control
+// the tower. Their sealed cargo is separate from the gun in their hands.
+const RAIDER_TIERS = [
+  {hp:66,  guns:['mp','smg'],       loot:['gl','mortar'],       aim:.92, rest:1.10, damage:.95},
+  {hp:78,  guns:['smg','ar'],       loot:['breach','rpg'],      aim:1.00,rest:.98, damage:1.05},
+  {hp:92,  guns:['ar','shotgun'],   loot:['seismic','rail'],    aim:1.09,rest:.88, damage:1.14},
+  {hp:108, guns:['lmg','dmr'],      loot:['rail','mini'],       aim:1.20,rest:.79, damage:1.22},
+  {hp:125, guns:['lmg','dmr','ar'], loot:['dev','mini','dev'],  aim:1.31,rest:.70, damage:1.32}
+];
+function seedRaiders() {
+  function validPost(p,L) {
+    if (!p || layerOf(p[1])!==L || p[1]<=LAVA_Y+.2 ||
+        !solidAt(p[0],p[1]-.1,p[2]) || !boxFree(...p,.32,1.82)) return false;
+    if (L===NLAY-1 && Math.hypot(p[0],p[2])<20) return false;
+    if (!L && EXITS.some(e=>Math.hypot(e[0]-p[0],e[1]-p[2])<10)) return false;
+    return !actors.some(a=>Math.abs(a.y-p[1])<4&&Math.hypot(a.x-p[0],a.z-p[2])<9);
+  }
+  for (let depth=0;depth<NLAY;depth++) {
+    const L=NLAY-1-depth;
+    for (let i=0;i<(depth ? 2 : 1);i++) {
+      let p=null;
+      if (i) p=sentrySpots.find(s=>validPost(s,L));
+      const sentry=!!p;
+      for(let n=0;!p&&n<28;n++) {
+        const post=freeSpot(n<12?14:5, n<12?35:50, 0, 0, L);
+        if (validPost(post,L)) p=post;
+      }
+      if(!p)continue;
+      const a=spawnSoldier(p[0],p[1],p[2],sentry);
+      const tier=RAIDER_TIERS[depth];
+      a.raider=depth+1;a.onG=true;a.hp=a.maxHp=tier.hp;
+      a.wi[0]=mkW(pick(tier.guns));a.cargo=pick(tier.loot);
+      a.pal.set([44,42,50,235,163,43],0);
+      a.pal.set([215,146,42,33,31,38,138,82,29],15);
+      a.pal.set([255,202-depth*28,85-depth*14],33);
+      actorPoints(a);
+    }
+  }
+}
+function dropRaiderCase(a) {
+  if (!a.cargo || a.y<LAVA_Y || CoopHits.guest()) return;
+  const gun=mkW(a.cargo);
+  a.cargo=null;
+  caches.push({x:a.x,y:a.y,z:a.z,ph:a.yaw,vy:0,kind:5,open:false,
+    items:[gun,packSupply(a.raider>1?'plate':'wrap'),packSupply(a.raider>=4?'core':a.raider>=2?'idol':'chip'),
+      ...(a.raider===5?[packSupply('plate'),packSupply('core')]:[])]});
+  bag.clock=0;
+}
+
+// Two condemned arena champions. The host owns health, targeting, terrain and
+// rewards. Local animation, the telegraph and hit volumes share one pose.
+const K_TITAN=3;
+const Titans=(()=>{
+  const specs=[null,
+    {name:'Iron Warden',scale:1,hp:820,speed:3.55,wind:1.28,reach:3.45,radius:3.5,damage:27,cut:3.1,cool:3.5},
+    {name:'Cinder Maw',scale:1.18,hp:1150,speed:4.45,wind:1.06,reach:4.1,radius:4.2,damage:34,cut:3.55,cool:2.8}
+  ];
+  const height=a=>specs[a.titan].scale*4.9;
+  function setup(a,id){
+    const s=specs[id];
+    a.kind=K_TITAN; a.titan=id;
+    a.hp=a.maxHp=s.hp; a.hw=1.03*s.scale; a.h=height(a);
+    a.pal=new Uint8Array([61,53,49,148,102,51,101,81,75,42,37,36,105,75,64,233,193,102,
+      41,35,33,110,87,58,35,28,24,183,153,68,43,36,32,255,118,53]);
+    a.ai={resting:true,aggro:false,wind:0,alert:0,cool:1.5,stuck:0,tick:0,drop:0,strafe:1,rush:0};
+    return a;
+  }
+  function seed(){
+    if(CoopHits.guest())return;
+    for(let id=1;id<=2;id++){
+      const L=2-id, floor=L*LAYH, w=1.03*specs[id].scale;
+      let best=null, score=Infinity;
+      // Search the lanes around the central plaza without consuming any map
+      // or combat random draws. Keep the two extraction pads accessible.
+      for(let x=-32;x<=32;x+=2) for(let z=-32;z<=32;z+=2){
+        const dist=Math.hypot(x,z);
+        if(dist>35||EXITS.some(e=>Math.hypot(e[0]-x,e[1]-z)<13))continue;
+        const y=surfY(x,z,floor+2.5);
+        if(y<floor-.2||y>floor+3||!solidAt(x,y-.12,z))continue;
+        let cost=Math.abs(dist-12)+Math.abs(z+(id===1?10:-10))*.24+Math.abs(y-floor);
+        if(cost>=score||!boxFree(x,y,z,w,5*specs[id].scale))continue;
+        if(actors.some(b=>Math.abs(b.y-y)<5&&Math.hypot(b.x-x,b.z-z)<3.5))cost+=25;
+        if(!clearLine(x,y+3,z,0,floor+1.5,0))cost+=7;
+        if(!boxFree(x,y,z,w+1,5*specs[id].scale))cost+=5;
+        if(cost<score){score=cost;best={x,y,z};}
+      }
+      if(!best)continue;
+      const a=setup(mkActor(K_TITAN),id);
+      Object.assign(a,best,{yaw:Math.atan2(best.x,best.z),onG:true,gait:0});
+      CoopFoes.register(a); actors.push(a); points(a);
+    }
+  }
+  function slam(a){
+    const s=specs[a.titan], x=a.x-Math.sin(a.yaw)*s.reach, z=a.z-Math.cos(a.yaw)*s.reach, y=a.y+.25;
+    // Test exposure before opening the wall. Cover absorbs this strike even
+    // if it is gone by the time the dust clears.
+    function clip(p){
+      if(!CoopFoes.canTarget(p)||Math.abs(p.y-a.y)>2.25)return;
+      const d=Math.hypot(p.x-x,p.z-z);
+      if(d>s.radius||!clearLine(a.x,a.y+1.9,a.z,p.x,p.y+.95,p.z))return;
+      CoopFoes.hurt(p,Math.round(s.damage*(1-.42*d/s.radius)*(a.aimBad?.62:1)),x,y,z);
+    }
+    clip(P);
+    if(CoopHits.host())for(const p of TowerNet.peers.values())clip(p);
+    const safe=y<7&&EXITS.some(e=>Math.hypot(x-e[0],z-e[1])<10);
+    if(!safe&&carve(x,y,z,s.cut,1,a)>0)carveFx(0,1,0,34,1.7);
+    // Echo just the shockwave. The ordered cut above already carries the
+    // world edit and the strike never applies generic explosion self damage.
+    const blast=safe?.85:s.cut;
+    if(CoopHits.host())CoopHits.blast(x,y,z,blast,s.radius+1);
+    explode(x,y,z,blast,s.radius+1,0,null,'echo');
+    a.atk=1; a.ai.cool=s.cool; a.ai.stuck=0;
+  }
+  function step(a,dt,p){
+    const s=specs[a.titan],ai=a.ai;
+    ai.cool-=dt; ai.alert-=dt;
+    a.atk=Math.max(0,a.atk-dt*1.55); a.flinch=Math.max(0,a.flinch-dt*3.6);
+    ai.sight=(ai.sight||0)-dt;
+    if(!CoopFoes.canTarget(p)||layerOf(a.y)!==layerOf(p.y)||Math.abs(a.y-p.y)>=7){
+      ai.sees=false;ai.alert=ai.sight=0;
+    } else if(ai.sight<=0){
+      ai.sight=.18;
+      const cue=Stealth.sense(a,p,Math.hypot(p.x-a.x,p.z-a.z,p.y-a.y));
+      if(ai.sees)ai.alert=5;
+      else if(cue)ai.alert=Math.max(ai.alert,3.5);
+    }
+    const awake=ai.alert>0;
+    if(awake&&!ai.aggro){
+      CoopFoes.sound(a,a.titan===2?'magmaGroan':'groan',a.x,a.y+3,a.z,1);
+      ai.cool=Math.max(1.45,ai.cool);
+    }
+    ai.aggro=awake; ai.resting=!awake;
+    if(!a.onG||!awake)ai.wind=0;
+    if(ai.wind>0){
+      // No tracking once the arms are raised. A dodge, grapple or retreat
+      // moves the player clear of the marked circle.
+      ai.wind=Math.max(0,ai.wind-dt);
+      npcMove(a,0,0,0,dt);
+      if(!ai.wind&&a.alive&&a.onG)slam(a);
+      return;
+    }
+    if(!awake||a.atk>0){npcMove(a,0,0,0,dt);return}
+    const dx=(ai.sees?p.x:ai.lx)-a.x,dz=(ai.sees?p.z:ai.lz)-a.z,d=Math.hypot(dx,dz)||.01;
+    const wall=ai.stuck>.52||!clearLine(a.x,a.y+1.45,a.z,a.x+dx/d*2.4,a.y+1.45,a.z+dz/d*2.4);
+    const want=Math.atan2(-dx,-dz);
+    faceTo(a,want,dt,5.2);
+    if(a.onG&&ai.cool<=0&&((ai.sees&&d<s.reach+s.radius*.5)||wall)&&Math.abs(angDiff(want,a.yaw))<.22){
+      a.yaw=want; a.vx=a.vz=0; ai.wind=s.wind;
+      CoopFoes.sound(a,'magmaWind',a.x,a.y+3,a.z,1);
+      return;
+    }
+    const rate=s.speed*(a.limp?.7:1)*(a.hp<a.maxHp*.4?1.19:1);
+    npcMove(a,dx/d,dz/d,d<s.reach-.2?0:rate,dt);
+  }
+  function hit(a,x,y,z,dx,dy,dz){
+    const len=Math.hypot(dx,dy,dz)||1;
+    if(a.titan===1)bloodBurst(x,y,z,dx/len,dy/len,dz/len,a.hp<=0?2:1,true);
+    sparks(x,y,z,-dx/len,.6,-dz/len,a.hp<=0?23:5);
+    if(a.hp<=0)shakeAt(a.x,a.y,a.z,1.3);
+  }
+  let meter,caption,fill;
+  function hud(L){
+    let boss,dist=45;
+    for(const a of actors)if(a.titan&&a.alive&&layerOf(a.y)===L){
+      const d=Math.hypot(a.x-P.x,a.z-P.z);
+      if(d<dist){boss=a;dist=d}
+    }
+    if(!boss||P.safe){if(meter)meter.hidden=true;return}
+    if(!meter){
+      meter=document.createElement('div');caption=document.createElement('div');fill=document.createElement('div');
+      meter.style.cssText='width:min(100%,218px);margin-top:3px;padding:4px 6px;background:#140f0de0;border-left:3px solid #ffae4f;box-sizing:border-box;pointer-events:none';
+      caption.style.cssText='font:800 13px/1.12 var(--disp);letter-spacing:.055em;text-transform:uppercase;color:#ffe6b7';
+      fill.style.cssText='height:4px;transform-origin:left;margin-top:3px';
+      meter.appendChild(caption);meter.appendChild(fill);$('top').appendChild(meter);
+    }
+    const pct=clamp(boss.hp/boss.maxHp,0,1),wind=boss.ai.wind>0;
+    meter.hidden=false;
+    setT(caption,specs[boss.titan].name+(wind?'  /  DODGE':'  /  '+Math.ceil(pct*100)+'%'));
+    fill.style.transform='scaleX('+pct+')';fill.style.background=wind?'#fff4b0':boss.titan===2?'#ff6935':'#fbb548';
+  }
+  // Joint positions in the figure's own frame. The host uses the same
+  // articulated limb segments for aim, ray impacts and animation.
+  const hip=[0,0,0],chest=[0,0,0],head=[0,0,0],sides=[0,1].map(()=>({
+    shoulder:[0,0,0],elbow:[0,0,0],fist:[0,0,0],thigh:[0,0,0],knee:[0,0,0],ankle:[0,0,0]
+  }));
+  function xyz(v,x,y,z){v[0]=x;v[1]=y;v[2]=z}
+  function pose(a){
+    const pit=a.titan===2, move=clamp(a.spd/3,0,1), stride=a.gait*TAU;
+    const stage=a.alive&&a.ai.wind?1-a.ai.wind/specs[a.titan].wind:0;
+    const rise=sstep(clamp(stage*1.65,0,1)), slam=Math.max(sstep(clamp((stage-.76)*4.17,0,1)),a.alive?sstep(a.atk):0);
+    const lift=rise*(1-slam), h=Math.cos(stride*2)*.08*move+(a.alive?.05*Math.sin(T*2+a.titan):0)-.14*a.flinch;
+    const sway=Math.sin(stride)*move*.11;
+    xyz(hip,0,1.91+h*.6-.42*slam,.08+.18*slam);
+    xyz(chest,sway,3.28+h+.44*lift-.83*slam-(pit?.33:0),-.17-.72*slam+.24*lift);
+    xyz(head,sway*1.2,chest[1]+.71+.12*lift,chest[2]-(pit?.84:.63)+a.flinch*.14);
+    for(let i=0;i<2;i++){
+      const j=sides[i],side=i?-1:1, gait=Math.cos(stride)*move*side, knee=Math.max(0,side*Math.sin(stride))*move;
+      xyz(j.thigh,side*.48,hip[1],hip[2]);
+      xyz(j.knee,side*.68,1.05+.32*knee-.14*slam,-.44+.34*gait-.3*slam);
+      xyz(j.ankle,side*.75,.28+.43*knee,.1+.7*gait);
+      xyz(j.shoulder,side*1.06+sway,chest[1]+.12+.17*lift,chest[2]+.19*gait);
+      xyz(j.elbow,side*(1.61+.25*lift+.19*slam)+sway,chest[1]-.82+1.87*lift+.24*slam,chest[2]+.18-.5*gait-1.13*slam);
+      xyz(j.fist,side*(1.55-.61*slam)+sway,chest[1]-1.82+(pit?-.2:0)+3.89*lift+.05*slam,
+        chest[2]-.87-.68*gait+.33*lift-1.4*slam);
+    }
+  }
+  function points(a){
+    pose(a);
+    const sc=specs[a.titan].scale, s=Math.sin(a.yaw)*sc, c=Math.cos(a.yaw)*sc;
+    a.nx=a.x+chest[0]*c+chest[2]*s;
+    a.ny=a.y+chest[1]*sc;
+    a.nz=a.z-chest[0]*s+chest[2]*c;
+    a.hx=a.x+head[0]*c+head[2]*s;
+    a.hy=a.y+head[1]*sc;
+    a.hz=a.z-head[0]*s+head[2]*c;
+    a.bx=a.x;a.by=a.y+.22;a.bz=a.z;
+  }
+  function ray(a,ox,oy,oz,dx,dy,dz,maxT){
+    const sc=specs[a.titan].scale, c=Math.cos(a.yaw),s=Math.sin(a.yaw);
+    const X=ox-a.x,Z=oz-a.z, x=(X*c-Z*s)/sc, y=(oy-a.y)/sc,z=(X*s+Z*c)/sc;
+    const u=dx*c-dz*s,w=dx*s+dz*c;
+    const tc=clamp(-x*u+(2.65-y)*dy-z*w,0,maxT/sc);
+    if((x+tc*u)**2+(y+tc*dy-2.65)**2+(z+tc*w)**2>23)return -1;
+    pose(a);
+    const limit=maxT/sc;
+    let t=raySphere(x,y,z,u,dy,w,head[0],head[1],head[2],a.titan===2?.8:.7), zone=0;
+    if(t<0||t>=limit)t=limit;
+    function seg(q,r,size,id){
+      const k=raySeg(x,y,z,u,dy,w,q[0],q[1],q[2],r[0],r[1],r[2],size);
+      if(k>=0&&k<t-(t!==limit&&!zone?.1:0)){t=k;zone=id}
+    }
+    seg(hip,chest,.82,1);
+    seg(sides[0].shoulder,sides[1].shoulder,.61,1);
+    for(const j of sides){
+      seg(j.thigh,j.knee,.45,2);seg(j.knee,j.ankle,.39,2);
+      seg(j.shoulder,j.elbow,.47,3);seg(j.elbow,j.fist,.49,3);
+      const f=j.fist,k=raySphere(x,y,z,u,dy,w,f[0],f[1],f[2],.6);
+      if(k>=0&&k<t){t=k;zone=3}
+    }
+    HZ.zone=zone;
+    return t===limit?-1:t*sc;
+  }
+  // Each limb runs between a pair of posed joints. Build the model with
+  // the arena's shared instanced meshes so the shadows follow its strikes.
+  const F=new Float32Array(12),m=new Float32Array(12);
+  const black=[29,25,27,4],rust=[92,56,39,4],steel=[81,86,90,4],brass=[193,133,64,5],
+    ivory=[223,198,149,5], hide=[120,86,73,6], rock=[49,38,40,4], edge=[108,70,59,4],
+    crust=[62,41,35,9],heat=[72,40,30,10],magma=[255,80,11,3],fire=[255,216,94,3],
+    slit=[111,248,245,3], red=[255,56,18,3], cage=[113,67,49,4];
+  let batch;
+  function emit(mesh,col){
+    emitPart(batch[mesh],m,F,0,col[0],col[1],col[2],col[3]);
+  }
+  function mass(mesh,col,x,y,z,w,h,d,angle=0){
+    const c=Math.cos(angle),s=Math.sin(angle);
+    m[0]=w*c;m[1]=w*s;m[2]=0;m[3]=-h*s;m[4]=h*c;m[5]=0;
+    m[6]=0;m[7]=0;m[8]=d;m[9]=x;m[10]=y;m[11]=z;
+    emit(mesh,col);
+  }
+  function link(mesh,col,x,y,z,X,Y,Z,w,d=w){
+    let u=X-x,v=Y-y,b=Z-z;
+    const len=Math.sqrt(u*u+v*v+b*b);
+    if(len<.0001)return;
+    u/=len;v/=len;b/=len;
+    const h=Math.hypot(u,v);
+    const rx=h>.001?v/h:1, ry=h>.001?-u/h:0;
+    setF(m,0,rx,ry,0,u,v,b,(x+X)*.5,(y+Y)*.5,(z+Z)*.5);
+    for(let k=0;k<3;k++){m[k]*=w;m[k+3]*=len;m[k+6]*=d;}
+    emit(mesh,col);
+  }
+  function limb(col,p,q,width,mesh=ACT.limb){
+    link(mesh,col,p[0],p[1],p[2],q[0],q[1],q[2],width);
+  }
+  function warden(x,y,z,lod,glow){
+    // A riveted execution mask with temple guards and a cleaver comb.
+    mass(ACT.skull,black,x,y,z,1.27,1.37,1.24);
+    mass(ACT.shell,steel,x,y+.24,z,1.45,1.14,1.35);
+    mass(RBOX,black,x,y+.03,z-.54,1.2,.53,.37);
+    mass(RBOX,brass,x,y+.21,z-.62,1.43,.13,.26);
+    mass(ACT.shell,brass,x,y-.32,z-.45,.86,.65,.68);
+    mass(RBOX,black,x,y-.32,z-.79,.65,.42,.23);
+    mass(ACT.fang,rust,x,y+.99,z+.03,.31,1.09,1.26);
+    mass(ACT.fang,brass,x,y+.99,z-.24,.24,1,.89);
+    for(let k=-1;k<=1;k+=2){
+      mass(RBOX,glow,x+.275*k,y+.023,z-.745,.424,.113,.09,k*.17);
+      mass(RBOX,steel,x+.53*k,y-.22,z-.46,.24,.61,.44,k*-.31);
+      link(CYL,brass,x+.53*k,y+.11,z,x+.82*k,y+.11,z,.52);
+      link(ACT.fang,ivory,x+.73*k,y+.07,z,x+1.03*k,y+.78,z-.18,.27);
+      if(!lod)for(let i=1;i<=2;i++)mass(RBOX,steel,x+k*(i-.5)*.153,y-.335,z-.905,.068,.43,.072);
+    }
+  }
+  function maw(x,y,z,lod,glow,roar){
+    // Obsidian ram. Horns curl behind the crest, then hook forward.
+    mass(ACT.skull,crust,x,y,z,1.42,1.31,1.63);
+    mass(ACT.shell,rock,x,y-.1,z-.47,1.26,.77,1.24);
+    mass(RBOX,black,x,y-.325-roar*.14,z-.76,1.1,.31+roar*.32,.68);
+    mass(RBOX,magma,x,y-.36-roar*.13,z-1.085,.91,.1+roar*.24,.07);
+    mass(ACT.shell,crust,x,y-.56-roar*.29,z-.64,1.12,.36,.96);
+    for(let k=-1;k<=1;k+=2){
+      link(ACT.limb,rock,x+.41*k,y+.18,z,x+1.06*k,y+.66,z+.2,.58);
+      link(CYL,edge,x+1.06*k,y+.66,z+.2,x+1.31*k,y+1.02,z-.15,.31);
+      link(ACT.fang,ivory,x+1.26*k,y+.97,z-.11,x+1.21*k,y+1.23,z-1.04,.33);
+      mass(ACT.joint,glow,x+.38*k,y+.165,z-.793,.43,.143,.22,k*.33);
+      mass(ACT.limb,rock,x+.38*k,y+.3,z-.81,.28,.77,.35,-k*1.21);
+      link(ACT.fang,ivory,x+.47*k,y-.21,z-.93,x+.405*k,y-.75,z-1.18,.207);
+      if(!lod){
+        for(let i=0;i<3;i++)
+          mass(ACT.fang,ivory,x+k*(.065+.135*i),y-.27,z-1.1,.114,.24,.126,PI);
+        for(let i=0;i<3;i++)
+          mass(ACT.fang,edge,x+k*(.67+.12*i),y+.04-.14*i,z-.16+.29*i,.26,.92,.32,-k*1.95);
+      }
+    }
+  }
+  function draw(a,grp,lod){
+    const s=specs[a.titan], k=s.scale,pit=a.titan===2;
+    const hot=a.alive&&a.ai.wind>0, roar=hot?1-a.ai.wind/s.wind:0;
+    const skin=pit?(hot?heat:crust):hide, metal=pit?rock:steel, trim=pit?edge:brass;
+    const glow=!a.alive?black:hot?red:pit?fire:slit;
+    pose(a);batch=BT[grp];
+    const c=Math.cos(a.yaw),sn=Math.sin(a.yaw);
+    setF(F,0,c,0,-sn,0,1,0,a.x,a.y+a.stepOff,a.z);
+    if(!a.alive)rotAll(F,1,a.x,a.y,a.z,a.dnz,-a.dnx,a.dn,.94*k*Math.abs(Math.sin(a.dn)));
+    for(let t=0;t<9;t++)F[t]*=k;
+    const x=chest[0],y=chest[1],z=chest[2];
+    mass(ACT.shell,pit?rock:rust,0,hip[1],hip[2],1.53,.84,1.22);
+    mass(ACT.chest,skin,x,y-.42,z,2.29,2.13,1.58);
+    mass(ACT.chest,metal,x,y-.19,z-.38,2.14,1.43,.99);
+    limb(skin,chest,head,1.05,CAPS);
+    if(pit)maw(head[0],head[1],head[2],lod,glow,roar);
+    else warden(head[0],head[1],head[2],lod,glow);
+    // Bandolier plate and the hot core inside a split breastplate.
+    mass(ACT.joint,trim,x,y-.34,z-.82,.82,.92,.32);
+    mass(ACT.joint,black,x,y-.34,z-.93,.65,.75,.24);
+    mass(ACT.joint,glow,x,y-.34,z-1.01,.41,.5,.2);
+    for(let i=0;i<2;i++){
+      const j=sides[i],side=i?-1:1,f=j.fist,b=j.shoulder,e=j.elbow,n=j.ankle;
+      limb(skin,j.thigh,j.knee,1.03);
+      limb(metal,j.knee,n,.82);
+      mass(ACT.joint,trim,j.knee[0],j.knee[1],j.knee[2]-.23,.79,.81,.71);
+      mass(ACT.shell,metal,n[0],n[1],n[2]-.22,.87,.61,1.34);
+      limb(skin,b,e,1.02);
+      limb(pit?skin:cage,e,f,1.1,ACT.shell);
+      mass(ACT.joint,skin,e[0],e[1],e[2],.87,.83,.86);
+      mass(ACT.shell,metal,b[0],b[1]+.12,b[2],1.39,1.31,1.66);
+      mass(ACT.joint,trim,b[0],b[1]-.19,b[2],1.46,.29,1.79);
+      mass(ACT.shell,metal,f[0],f[1],f[2],1.14,1.27,1.21);
+      mass(ACT.joint,hot?glow:trim,f[0],f[1]+.2,f[2],1.22,.32,1.31);
+      for(let q=-1;q<=1;q++){
+        const p=q*.29;
+        if(pit)link(ACT.fang,ivory,f[0]+p,f[1]-.12,f[2]-.26,f[0]+p*.82,f[1]-.81,f[2]-.69,.26);
+        else mass(RBOX,brass,f[0]+p,f[1]-.15,f[2]-.52,.262,.55,.35);
+        link(ACT.fang,pit?skin:brass,b[0]+side*.19,b[1]+.46,b[2]+p*1.6,
+          b[0]+side*(pit?1.05:.69),b[1]+(pit?1.58-.23*q:1.02),b[2]+p*2.5,.32);
+      }
+      if(lod)continue;
+      for(let q=0;q<3;q++){
+        link(CAPS,trim,x+side*.38,y-.27*q-.21,z-.76,
+          x+side*(1.03-q*.1),y-.27*q+.11,z-.52,.19);
+        mass(ACT.joint,glow,x+side*(.69-q*.05),y-.27*q-.13,z-.759,.22,.09,.12,-side*.4);
+      }
+      if(pit){
+        for(let q=0;q<3;q++){
+          const X=x+side*(.37+q*.31);
+          link(ACT.fang,skin,X,y+.2,z+.28,X+side*.43,y+1.4+q*.14,z+1.29,.42);
+          mass(ACT.fang,edge,n[0]+q*.23-.23,n[1]-.05,n[2]-.78,.24,.69,.21,-.08*side);
+        }
+      }else{
+        for(let q=0;q<5;q++){
+          const v=PI*q/4;
+          mass(ACT.joint,brass,b[0]+side*.61*Math.cos(v),b[1]-.16,b[2]-.69*Math.sin(v),.15,.15,.16);
+        }
+        // Shattered manacles and links following the forearm swing.
+        for(let q=0;q<4;q++){
+          const X=f[0]+side*(.55+q*.05),Y=f[1]+.27-q*.235,Z=f[2]+q*.06;
+          mass(ACT.joint,black,X,Y,Z,q%2?.14:.34,.43,q%2?.34:.14);
+          mass(ACT.joint,brass,X,Y,Z,q%2?.17:.23,.27,q%2?.23:.17);
+        }
+      }
+    }
+    if(hot&&grp===GW){
+      const cx=a.x-sn*s.reach,cz=a.z-c*s.reach;
+      // Draw a broken danger ring against the actual floor, not in screen
+      // space. The warning has exactly the same centre and range as damage.
+      for(let i=0;i<24;i++){
+        const angle=i*TAU/24,wx=cx+s.radius*Math.cos(angle),wz=cz+s.radius*Math.sin(angle);
+        const ground=surfY(wx,wz,a.y+.65);
+        if(Math.abs(ground-a.y)>2)continue;
+        spr(SB_PART,wx,ground+.09,wz,.45+.28*roar,0,2,1,.9,255,78+128*roar,32,255);
+      }
+    }
+  }
+  return {specs,setup,height,seed,hit,hud,step,points,ray,draw};
+})();
+
 // ===== bots: soldiers (deliberately forgiving) and zombies =====
 // a free place to stand on level L, between minD and maxD from (cx,cz)
 function freeSpot(minD, maxD, cx, cz, L) {
@@ -8045,16 +8920,18 @@ function seedScorched(){
 }
 function aiHurt(a, src) {
   const ai = a.ai, player = src?.kind === K_PLY;
-  if (player && CoopFoes.net()) {
-    ai.runner = src;
-    ai.nextPick = T + .25;
-    ai.sight = ai.losT = 0;
+  if (player) {
+    if(CoopFoes.net()){ai.runner=src;ai.nextPick=T+.4}
+    Stealth.remember(a,src);
+    ai.sees=ai.los=false;
+    ai.sight=ai.losT=0;
   }
+  if (a.titan) { if (player) a.ai.alert=6; return; }
   if (a.kind === K_ZOM) {
     ai.resting=false;
     if (player) { ai.aggro = true; ai.pursuit = 5; }
   }
-  else if (player) { ai.alert = 6; ai.lx = src.x; ai.lz = src.z; if (ai.react > .35) ai.react = .35; }
+  else if (player) { ai.alert = 6; if (ai.react > .35) ai.react = .35; }
 }
 // shared movement: steer, collide with the world, step over rubble, hop low walls
 function npcMove(a, tx, tz, sp, dt) {
@@ -8072,7 +8949,7 @@ function npcMove(a, tx, tz, sp, dt) {
   moveEnt(a, a.vx * dt, a.vy * dt, a.vz * dt, true);
   if (wasG && !a.onG && a.vy <= 0 && snapDown(a)) a.onG = true;
   const mv = Math.hypot(a.x - ox, a.z - oz); a.spd = mv / dt;
-  a.gait += mv / (a.kind === K_ZOM ? 1.2 : lerp(1.4, 2.4, clamp((a.spd - 3) / 3, 0, 1)));
+  a.gait += mv / (a.titan ? a.h*.67 : a.kind === K_ZOM ? 1.2 : lerp(1.4, 2.4, clamp((a.spd - 3) / 3, 0, 1)));
   a.stepOff = damp(a.stepOff, 0, 14, dt);
   a.fall = damp(a.fall, !a.onG && a.vy < -9 ? 1 : 0, 6, dt);
   if (a.hitWall && a.onG && sp > .1 && boxFree(a.x + tx * .45, a.y + 1.1, a.z + tz * .45, a.hw, a.h)
@@ -8087,6 +8964,7 @@ function npcMove(a, tx, tz, sp, dt) {
 }
 function faceTo(a, ang, dt, rate) { a.yaw += angDiff(ang, a.yaw) * Math.min(1, dt * rate); }
 function soldierStep(a, dt, runner=P) {
+  if (a.ai.launch && prisonerStep(a, dt)) return;
   const ai = a.ai, w = a.wi[0];
   ai.alert -= dt; ai.rest -= dt; ai.fireT -= dt; ai.sT -= dt; ai.losT -= dt; ai.react -= dt;
   a.kick[0] = Math.max(0, a.kick[0] - dt * 9); a.flinch = Math.max(0, a.flinch - dt * 4);
@@ -8094,18 +8972,20 @@ function soldierStep(a, dt, runner=P) {
   if (!CoopFoes.canTarget(runner)) ai.los = false;
   if (ai.losT <= 0) {
     ai.losT = .24 + R() * .2; const was = ai.los;
-    ai.los = CoopFoes.canTarget(runner) && d3 < (ai.alert > 0 ? 76 : 50) && clearLine(a.x, ey, a.z, runner.x, runner.y + (runner.eye || 1.6) * .85, runner.z);
-    if (ai.los) { if (!was && ai.alert <= 0) ai.react = 1 + R() * .7; ai.alert = 6; ai.lx = runner.x; ai.lz = runner.z; ai.tgt = null; }
+    const cue=Stealth.sense(a,runner,d3);
+    ai.los=ai.sees;
+    if (ai.los) { if (!was && ai.alert <= 0) ai.react = 1 + R() * .7; ai.alert = 6; ai.tgt = null; }
+    else if(cue){ai.alert=Math.max(ai.alert,3.5);ai.react=Math.max(.35,ai.react);ai.tgt=null}
     else {
       let bz = null, bd = 13;
       for (const o of actors) if (o.alive && o.kind === K_ZOM && !o.ai.resting && Math.abs(o.y - a.y) < 4) { const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < bd && clearLine(a.x, ey, a.z, o.nx, o.ny, o.nz)) { bd = d; bz = o; } }
       ai.tgt = bz;
-      if (CoopFoes.canTarget(runner) && T - runner.lastShot < 1 && d3 < 60 && ai.alert <= 0) { ai.alert = 4; ai.lx = runner.x; ai.lz = runner.z; }
     }
   }
   let tx = 0, tz = 0, sp = 0, shoot = false, gx = 0, gy = 0, gz = 0, gd = 0, tgt = null;
   if (ai.los) { ai.face = Math.atan2(-dxp, -dzp); gx = runner.x; gy = runner.y + lerp(1.15, .3, runner.pr) - runner.cr * .3; gz = runner.z; gd = dp; shoot = ai.react <= 0; tgt = runner; }
   else if (ai.tgt && ai.tgt.alive) { const o = ai.tgt; ai.face = Math.atan2(-(o.x - a.x), -(o.z - a.z)); gx = o.nx; gy = o.ny; gz = o.nz; gd = Math.hypot(o.x - a.x, o.z - a.z); shoot = true; tgt = o; }
+  else if(ai.alert>0)ai.face=Math.atan2(a.x-ai.lx,a.z-ai.lz);
   if (!ai.sentry) {
     const lim = a.limp ? .45 : 1;
     if (ai.drop > 0) { tx = ai.ddx; tz = ai.ddz; sp = 4.4; }   // stepping off an edge to get down a level: keep going
@@ -8116,9 +8996,19 @@ function soldierStep(a, dt, runner=P) {
       else { if (ai.sT <= 0 || ai.stuck > .5) { ai.sT = 1.2 + R() * 2; ai.strafe = -ai.strafe; ai.stuck = 0; } tx = -dzp / dp * ai.strafe; tz = dxp / dp * ai.strafe; sp = 2.7; }
     } else if (ai.tgt && ai.tgt.alive) { sp = 0; }
     else if (ai.alert > 0) {
-      if (La === CoopFoes.layer(runner)) {
-        if (Math.hypot(ai.lx - a.x, ai.lz - a.z) > 3) { if (CoopFoes.walk(runner, a.x, a.z)) { tx = NAVD.x; tz = NAVD.z; } else { const l = Math.hypot(ai.lx - a.x, ai.lz - a.z) || 1; tx = (ai.lx - a.x) / l; tz = (ai.lz - a.z) / l; } sp = 4.4; ai.face = Math.atan2(-tx, -tz); }
-      } else if (La > CoopFoes.layer(runner) && CoopFoes.down(runner, La, a.x, a.z)) {   // you are below: head for the nearest edge and step off
+      // Route to the last confirmed position. The runner's live navigation
+      // field would reveal exactly where they went after leaving sight.
+      const last=ai.last||(ai.last={});
+      last.x=ai.lx;last.y=ai.ly;last.z=ai.lz;
+      if(La===layerOf(last.y)){
+        const d=Math.hypot(last.x-a.x,last.z-a.z);
+        if(d>2){
+          tx=(last.x-a.x)/d;tz=(last.z-a.z)/d;
+          if(ai.stuck>.25)ai.detour=T+.85;
+          if(T<ai.detour&&CoopFoes.walk(last,a.x,a.z)){tx=NAVD.x;tz=NAVD.z}
+          sp=3.3;
+        }
+      } else if (La > layerOf(last.y) && CoopFoes.down(last, La, a.x, a.z)) {
         tx = NAVD.x; tz = NAVD.z; sp = 4.4; ai.face = Math.atan2(-tx, -tz); if (NAVD.off) { ai.drop = .8; ai.ddx = tx; ai.ddz = tz; }
       }
     } else {
@@ -8133,18 +9023,19 @@ function soldierStep(a, dt, runner=P) {
   a.cr = damp(a.cr, shoot && !ai.sentry && gd > 12 && (a.id & 1) ? .9 : 0, 6, dt);
   a.lower = damp(a.lower, tgt || ai.alert > 0 ? 0 : .8, 7, dt);
   if (tgt) a.pitch = damp(a.pitch, clamp(Math.atan2(gy - ey, gd), -1.2, 1.2), 10, dt); else a.pitch = damp(a.pitch, 0, 5, dt);
-  if (shoot && w && ai.rest <= 0 && ai.fireT <= 0 && Math.abs(angDiff(ai.face, a.yaw)) < .5 && !(a.fall > .5)) {
-    const d = w.d; a.kick[0] = 1; ai.shotT = T; ai.fireT = Math.max(60 / d.rpm, .11) * (d.rpm < 200 ? 1.6 : 1);
-    if (--ai.burst <= 0) { ai.burst = d.rpm < 200 ? 1 + ((R() * 2) | 0) : 3 + ((R() * 4) | 0); ai.rest = .7 + R() * 1.2; }
+  if (shoot && w && ai.rest <= 0 && ai.fireT <= 0 && Math.abs(angDiff(ai.face, a.yaw)) < .5 && !(a.fall > .5) &&
+      clearLine(a.x,ey,a.z,gx,gy,gz)) {
+    const tier = RAIDER_TIERS[a.raider-1], d = w.d; a.kick[0] = 1; ai.shotT = T; ai.fireT = Math.max(60 / d.rpm, .11) * (d.rpm < 200 ? 1.6 : 1);
+    if (--ai.burst <= 0) { ai.burst = d.rpm < 200 ? 1 + ((R() * 2) | 0) : 3 + ((R() * 4) | 0); ai.rest = (.7 + R() * 1.2) * (tier?.rest || 1); }
     const cy = Math.cos(a.yaw), sy = Math.sin(a.yaw), mx = a.x - sy * .7 + cy * .12, my = a.y + lerp(1.36, .95, a.cr), mz = a.z - cy * .7 - sy * .12;
     const g3 = Math.hypot(gx - mx, gy - my, gz - mz);
-    let p = clamp(.42 - g3 * .008, .05, .34) * (a.aimBad ? .35 : 1);
+    let p = clamp(.42 - g3 * .008, .05, .34) * (tier?.aim || 1) * (a.aimBad ? .35 : 1);
     if (tgt === runner) p *= (runner.spr ? .7 : 1) * (runner.rollT > 0 || runner.slideT > 0 ? .35 : 1) * (runner.stance === 2 ? .6 : runner.stance === 1 ? .85 : 1) * ((runner===P ? SW.on : runner.swg>.1) || !runner.onG ? .6 : 1) * (same ? 1 : .7);
     let ax = gx - mx, ay = gy - my, az = gz - mz; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
     sfxAt(d.snd, mx, my, mz, .75); part(mx, my, mz, 0, 0, 0, .05, .3, .45, 255, 210, 140, 255, 3, 1, 0, 0);
     if (R() < p) {
       CoopFoes.trace(a, mx, my, mz, gx, gy, gz);
-      if (tgt === runner) CoopFoes.hurt(runner, clamp(d.dmg * d.pel * .14, 2, 8), a.x, a.y + 1.4, a.z);
+      if (tgt === runner) CoopFoes.hurt(runner, clamp(d.dmg * d.pel * .14, 2, 8) * (tier?.damage || 1), a.x, a.y + 1.4, a.z);
       else hitActor(tgt, d.dmg * d.pel * .6, 1, ax, ay, az, gx, gy, gz, a, d);
     } else {
       // a miss still chews up whatever is behind the target
@@ -8164,13 +9055,14 @@ function senseRunner(a,dt, runner=P) {
   const t=SCORCHED[a.zTier];
   ai.sight-=dt;
   ai.pursuit=Math.max(0,ai.pursuit-dt);
-  if(!CoopFoes.canTarget(runner) || d>32+a.zTier || dy>8 || layerOf(runner.y)!==layerOf(a.y)) ai.pursuit=0;
+  if(!CoopFoes.canTarget(runner) || d>32+a.zTier || dy>8 || layerOf(runner.y)!==layerOf(a.y)){
+    ai.pursuit=0;ai.sees=false;
+  }
   else if(ai.sight<=0){
     ai.sight=.28+R()*.14-a.zTier*.025;
-    if(dy<5 && d<(ai.aggro?t.chase:t.sight) && clearLine(a.x,a.y+1.25,a.z,runner.x,runner.y+(runner.eye || 1.6)*.85,runner.z)) ai.pursuit=t.memory;
-    else if(dy<5 && d<t.sight+6 && T-runner.lastShot<.65) ai.pursuit=Math.max(2.5,ai.pursuit);
-    else if(ai.resting && dy<5 && runner.left && runner.onG &&
-            ((a.zTier===0 && d<20 && (runner===P ? P.raidT-P.leftT<3.3 : T-runner.netHotAt<.8)) || (a.zTier>0 && d<7+a.zTier*2))) ai.pursuit=t.memory;
+    const cue=Stealth.sense(a,runner,Math.hypot(d,dy));
+    if(ai.sees)ai.pursuit=t.memory;
+    else if(cue)ai.pursuit=Math.max(2.5,ai.pursuit);
   }
   ai.aggro=ai.pursuit>0;
 }
@@ -8231,7 +9123,6 @@ function zombieStep(a, dt, runner=P) {
   senseRunner(a,dt,runner);
   if(ai.resting&&!ai.aggro){
     npcMove(a,0,0,0,dt);
-    if(runner.left&&d<18&&Math.abs(runner.y-a.y)<5)faceTo(a,Math.atan2(-dx,-dz),dt,4);
     return;
   }
   if(ai.aggro&&(!wasChasing||ai.resting)){
@@ -8240,11 +9131,14 @@ function zombieStep(a, dt, runner=P) {
   }
   if (ai.scan <= 0) { ai.scan = .5 + R() * .4; ai.tgt = null; let bd = 7; for (const o of actors) if (o.alive && o.kind === K_SOL && Math.abs(o.y - a.y) < 3) { const q = Math.hypot(o.x - a.x, o.z - a.z); if (q < bd) { bd = q; ai.tgt = o; } } }
   if (!ai.aggro && ai.tgt && ai.tgt.alive) { tg = ai.tgt; dx = tg.x - a.x; dz = tg.z - a.z; d = Math.hypot(dx, dz) || 1; }
-  const dy = tg.y - a.y, La = layerOf(a.y);
+  const searching=ai.aggro&&!ai.sees;
+  if(searching){dx=ai.lx-a.x;dz=ai.lz-a.z;d=Math.hypot(dx,dz)||.01}
+  const dy = (searching?ai.ly:tg.y) - a.y, La = layerOf(a.y);
   let tx = 0, tz = 0, sp = 0, wander = false;
   const run = tier.speed * ai.pace * (a.limp ? .45 : 1);
   if (ai.drop > 0) { tx = ai.ddx; tz = ai.ddz; sp = run; }
   else if (tg !== runner) { tx = dx / d; tz = dz / d; sp = d < 1.1 ? 0 : run; }
+  else if(searching){tx=dx/d;tz=dz/d;sp=d>1.1?run*.76:0}
   else if (ai.aggro && runner.alive) {
     if (La === CoopFoes.layer(runner)) {
       sp=run;
@@ -8276,7 +9170,7 @@ function zombieStep(a, dt, runner=P) {
       ai.rush=Math.max(0,ai.rush-dt);
       if(!ai.rush)ai.recover=.48;
     }else if(ai.recover>0)sp=0;
-    else if(a.onG&&ai.rushCd<=0&&d>3.4&&d<7.6&&ai.atkT<=0&&
+    else if(ai.sees&&a.onG&&ai.rushCd<=0&&d>3.4&&d<7.6&&ai.atkT<=0&&
             clearLine(a.x,a.y+1,a.z,runner.x,runner.y+.85,runner.z)){
       ai.wind=.46;ai.rushCd=rr(3.8,5.2);ai.rushTime=d/10.5;
       ai.rushX=tx=dx/d;ai.rushZ=tz=dz/d;sp=0;
@@ -8301,7 +9195,7 @@ function zombieStep(a, dt, runner=P) {
   if(ai.aggro&&d<2)faceTo(a,Math.atan2(-dx,-dz),dt,7);
   else if (tx || tz) faceTo(a, Math.atan2(-tx, -tz), dt, 7);
   if (ai.groan <= 0) { ai.groan = fxr(10, 19); if (ai.aggro) CoopFoes.sound(a,a.lavaZombie?'magmaGroan':'groan', a.x, a.y + 1.5, a.z, .8); }
-  if (tg.alive && !ai.wind && !ai.recover && ai.atkT <= 0 && (tg !== runner || CoopFoes.canTarget(runner)) &&
+  if (tg.alive && !ai.wind && !ai.recover && ai.atkT <= 0 && (tg !== runner || (ai.sees && CoopFoes.canTarget(runner))) &&
       Math.hypot(tg.x-a.x,tg.z-a.z)<1.4 && Math.abs(tg.y-a.y)<1.7 &&
       clearLine(a.x, a.y + 1, a.z, tg.x, tg.y + .85, tg.z)) {
     ai.atkT = tier.delay; a.atk = 1; CoopFoes.sound(a,a.lavaZombie?'magmaBite':'bite', a.x, a.y + 1.4, a.z, 1);
@@ -8319,6 +9213,8 @@ function zombieStep(a, dt, runner=P) {
 function aiStep(dt) {
   const room = CoopFoes.net();
   if (room && !room.host) return;
+  Stealth.capture(P);
+  if(room)for(const p of room.peers.values())Stealth.capture(p);
   if (room) CoopFoes.patrols(dt, room);
   for (let i = actors.length - 1; i >= 0; i--) {
     const a = actors[i];
@@ -8340,7 +9236,8 @@ function aiStep(dt) {
     const far = Math.abs(a.x - runner.x) + Math.abs(a.z - runner.z) > 70 || Math.abs(a.y - runner.y) > 24;
     let sdt = dt;
     if (far && a.onG) { a.ai.tick += dt; if (((frameNo + a.id) & 3) !== 0) continue; sdt = a.ai.tick; a.ai.tick = 0; if (sdt > .2) sdt = .2; }
-    if (a.kind === K_SOL) soldierStep(a, sdt, runner); else zombieStep(a, sdt, runner);
+    if (a.titan) Titans.step(a,sdt,runner);
+    else if (a.kind === K_SOL) soldierStep(a, sdt, runner); else zombieStep(a, sdt, runner);
     if (a.alive) { if (!boxFree(a.x, a.y, a.z, a.hw, a.h)) unstick(a); actorPoints(a); }
   }
 }
@@ -8412,18 +9309,16 @@ const CoopFoes = (() => {
   function target(a) {
     const room = CoopFoes.net();
     if (!room) return P;
-    const ai = a.ai, prior = ai.runner, L = layerOf(a.y), zombie = a.kind === K_ZOM;
+    const ai = a.ai, prior = ai.runner, L = layerOf(a.y), zombie = a.kind === K_ZOM, onDeck = zombie || !!a.titan;
     if (canTarget(prior) && (prior === P || room.peers.get(prior.netPeer) === prior) &&
         layerOf(prior.y) === L && (T < ai.nextPick || ai.wind > 0 || ai.rush > 0)) return prior;
     let best = P, score = Infinity;
     function consider(p) {
       if (!canTarget(p)) return;
       const d = Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z);
-      const same = layerOf(p.y) === L, inRange = zombie ? d < SCORCHED[a.zTier].chase : d < 76;
-      // A visible teammate can draw fire away from someone behind cover.
-      const visible = inRange && (same || !zombie) &&
-        clearLine(a.x, a.y + (zombie ? 1.25 : 1.5), a.z, p.x, p.y + (p.eye || 1.6) * .85, p.z);
-      const cost = d + (visible ? 0 : 100) + (!same && zombie ? 200 : 0);
+      // A hidden teammate standing closer must not draw attention away
+      // from someone an enemy can actually see or hear.
+      const cost = d + (onDeck && layerOf(p.y)!==L ? 400 : Stealth.priority(a,p,d));
       if (cost < score) { best = p; score = cost; }
     }
     consider(P);
@@ -8433,7 +9328,8 @@ const CoopFoes = (() => {
       ai.runner = best;
       ai.sight = ai.losT = 0;
       if (prior) {
-        ai.los = ai.aggro = false;
+        ai.los = ai.aggro = ai.sees = false;
+        ai.alert = 0;
         ai.pursuit = ai.wind = ai.rush = 0;
       }
     }
@@ -8529,7 +9425,7 @@ const CoopFoes = (() => {
   // Pack boolean flags and animation weights so even all five decks fit in a
   // single message. Stagger redundant palette updates to recover lost spawns.
   const GROUND = 1<<14, AGGRO = 1<<15, REST = 1<<16, LIMP = 1<<17, BAD = 1<<18,
-        FINISH = 1<<19, WIND = 1<<20, RUSH = 1<<21;
+        FINISH = 1<<19, WIND = 1<<20, RUSH = 1<<21, PRISONER = 1<<25, SAFE = 1<<26;
   const q = v => Math.round(clamp(v, 0, 1) * 15);
   function snapshot(full = false) {
     seq++;
@@ -8539,16 +9435,22 @@ const CoopFoes = (() => {
       if (!a.netEnemy) register(a);
       if (!a.netEnemy) continue;
       const ai = a.ai, gun = a.wi[0] ? BOTGUNS.indexOf(a.wi[0].id) + 1 : 0;
-      const flags = (a.kind === K_ZOM ? a.zTier + 1 : 0) | (gun << 3) |
+      // Codes 1..5 are Scorched tiers. Codes 6 and 7 are the two arena bosses.
+      const flags = (a.titan ? NLAY+a.titan : a.kind === K_ZOM ? a.zTier + 1 : 0) | (gun << 3) |
         ((a.alive ? clamp(Math.ceil(a.hp), 1, 127) : 0) << 7) |
         (a.onG ? GROUND : 0) | (ai.aggro ? AGGRO : 0) | (ai.resting ? REST : 0) |
         (a.limp ? LIMP : 0) | (a.aimBad ? BAD : 0) | (a.fin ? FINISH : 0) |
-        (ai.wind > 0 ? WIND : 0) | (ai.rush > 0 ? RUSH : 0);
+        (ai.wind > 0 ? WIND : 0) | (ai.rush > 0 ? RUSH : 0) |
+        ((a.raider || 0)<<22) | (a.prisoner ? PRISONER : 0) | (a.safe ? SAFE : 0);
       const row = [a.netEnemy, flags, cm(a.x), cm(a.y), cm(a.z), cm(a.yaw % TAU)];
-      if (!ai.resting || !a.alive || !a.onG || a.fin || a.lostParts || a.flinch) {
+      if (a.titan || !ai.resting || !a.alive || !a.onG || a.fin || a.lostParts || a.flinch) {
         const weights = q(a.cr) | q(a.lower)<<4 | q(a.atk)<<8 | q(a.fall)<<12 | q(a.kick[0])<<16 | q(a.flinch)<<20;
         const pose = [cm(a.pitch), cm(a.gait % 16), Math.round(a.spd * 10), weights, cm(a.stepOff)];
-        if (!a.alive || a.fin || a.lostParts) pose.push(cm(a.dn), cm(a.dnx), cm(a.dnz), a.lostParts);
+        if (a.titan || !a.alive || a.fin || a.lostParts) pose.push(cm(a.dn), cm(a.dnx), cm(a.dnz), a.lostParts);
+        // The base 7-bit HP field saturates at 127. Include full boss health and
+        // the remaining attack windup so clients can see the slam coming.
+        if (a.fin && a.hov && a.raider) pose.push(q(a.hov),...Array.from(a.hp3,cm));
+        if (a.titan) pose.push(a.alive ? Math.ceil(a.hp) : 0, cm(clamp(ai.wind || 0,0,1.35)));
         row.push(pose);
       }
       if (full || seq === 1 || !a.netPalette || seq % 36 === a.netEnemy % 36) {
@@ -8575,10 +9477,15 @@ const CoopFoes = (() => {
     for (const r of rows) {
       if (!Array.isArray(r) || r.length < 6 || r.length > 8) return false;
       const [key, f, x, y, z, yaw, pose, pal] = r;
-      if (!integer(key) || key <= 0 || seen.has(key) || !integer(f) || f < 0 || f >= 1<<22 ||
-          (f & 7) > NLAY || ((f >> 3) & 15) > BOTGUNS.length || !coord(x) || !coord(y) ||
+      if (!integer(key) || key <= 0 || seen.has(key) || !integer(f) || f < 0 || f >= 1<<27 ||
+          ((f >> 3) & 15) > BOTGUNS.length || !coord(x) || !coord(y) ||
           !coord(z) || !coord(yaw)) return false;
-      if (r.length > 6 && pose !== 0 && (!Array.isArray(pose) || (pose.length !== 5 && pose.length !== 9) ||
+      const titan = (f & 7) > NLAY, tier=(f>>22)&7;
+      if (tier>NLAY || (tier&&(f&PRISONER)) || ((f&7)&&(f>>22)) || ((f&SAFE)&&!(f&PRISONER)))return false;
+      const lock = tier && (f&FINISH) && Array.isArray(pose) && pose.length===16 && pose[9]>=0 && pose[9]<=15;
+      if (titan && (!Array.isArray(pose) || pose.length !== 11 || (f & FINISH) || ((f>>3)&15) ||
+          pose[9]<0 || pose[9]>Titans.specs[(f&7)-NLAY].hp || Math.min(pose[9],127)!==((f>>7)&127) || pose[10]<0 || pose[10]>cm(Titans.specs[(f&7)-NLAY].wind))) return false;
+      if (r.length > 6 && pose !== 0 && (!Array.isArray(pose) || (!titan && !lock && pose.length !== 5 && pose.length !== 9) ||
           !pose.every((v, i) => i === 3 ? integer(v) && v >= 0 && v < 1<<24 : coord(v)))) return false;
       if (r.length > 7 && (typeof pal !== 'string' || pal.length !== 72 || !/^[0-9a-f]+$/.test(pal))) return false;
       seen.add(key);
@@ -8611,18 +9518,21 @@ const CoopFoes = (() => {
   }
   function readRow(row) {
     const [key, f, x, y, z, yaw, pose, pal] = row;
-    const type = f & 7, kind = type ? K_ZOM : K_SOL, gun = BOTGUNS[((f >> 3) & 15) - 1];
+    const type = f & 7, titan = type > NLAY ? type-NLAY : 0;
+    const kind = titan ? K_TITAN : type ? K_ZOM : K_SOL, gun = BOTGUNS[((f >> 3) & 15) - 1];
     let a = replicas.get(key);
-    const spawn = !a || a.kind !== kind;
+    const spawn = !a || a.kind !== kind || (titan && a.titan!==titan);
     if (spawn) {
       a = mkActor(kind);
       a.netEnemy = key;
       a.ai = {};
-      if (type) {
+      if (titan) Titans.setup(a,titan);
+      else if (type) {
         a.zTier = type - 1;
         a.lavaZombie = type === NLAY;
       }
-      a.maxHp = type ? SCORCHED[type - 1].hp : 62;
+      a.raider=(f>>22)&7;a.prisoner=!!(f&PRISONER);
+      if (!titan) a.maxHp = type ? SCORCHED[type - 1].hp : a.raider ? RAIDER_TIERS[a.raider-1].hp : 62;
       a.netPose = {};
     }
     if (pal && pal !== a.netPalette) {
@@ -8632,12 +9542,13 @@ const CoopFoes = (() => {
     if (a.wi[0]?.id !== gun) a.wi[0] = gun ? mkW(gun) : null;
     // Kill credit can arrive before a slightly older, unreliable position
     // frame. IDs are never reused within a raid, so a death is final.
-    a.hp = a.alive ? (f >> 7) & 127 : 0;
+    a.hp = !a.alive ? 0 : titan ? Math.min(a.maxHp,pose[9]) : (f >> 7) & 127;
     a.alive = a.hp > 0;
-    a.h = a.alive ? 1.8 : .5;
+    a.safe=!!(f&SAFE);
+    a.h = !a.alive ? .5 : titan ? Titans.height(a) : 1.8;
     a.limp = !!(f & LIMP); a.aimBad = !!(f & BAD);
     a.ai.aggro = !!(f & AGGRO); a.ai.resting = !!(f & REST);
-    a.ai.wind = f & WIND ? 1 : 0; a.ai.rush = f & RUSH ? 1 : 0;
+    a.ai.wind = titan ? pose[10]/100 : f & WIND ? 1 : 0; a.ai.rush = f & RUSH ? 1 : 0;
     a.lostParts = impactLevel === 2 ? a.lostParts | ((pose?.[8] || 0) & 4095) : 0;
     const b = a.netPose;
     b.x = x / 100; b.y = y / 100; b.z = z / 100; b.yaw = yaw / 100;
@@ -8645,6 +9556,8 @@ const CoopFoes = (() => {
     b.dn = pose && pose.length > 5 ? pose[5] / 100 : 0;
     if (held(a)) return a; // leave the local finisher camera and pose in control
     a.fin = a.alive && !!(f & FINISH);
+    a.hov = a.fin && pose?.length===16 ? pose[9]/15 : 0;
+    if(a.hov)for(let i=0;i<6;i++)a.hp3[i]=pose[10+i]/100;
     a.onG = !!(f & GROUND);
     a.dnx = pose && pose.length > 5 ? pose[6] / 100 : 0;
     a.dnz = pose && pose.length > 5 ? pose[7] / 100 : 1;
@@ -8707,7 +9620,7 @@ const CoopHits = (() => {
   }
   function release(src, f) {
     const a=f.a;
-    a.fin=false; src.hov=0;
+    a.fin=false; a.hov=0; src.hov=0;
     if(a.alive) {
       a.x=f.ax; a.y=f.ay; a.z=f.az;
       a.dn=a.fall=0; a.onG=false;
@@ -8806,11 +9719,11 @@ const CoopHits = (() => {
     awarded.add(key);
     const a = CoopFoes.lookup(key);
     if (a) {
-      a.alive = false; a.hp = 0; a.fin = false;
+      a.alive = false; a.hp = 0; a.fin = false; a.hov=0;
       if (finish >= 0 && id !== TowerNet.id) impactFinish(a, finish, a.dnx || 0, a.dnz || 1);
     }
     if (id !== TowerNet.id) return;
-    onDefeat({kind}, P, !!head);
+    onDefeat(a||{kind}, P, !!head);
     if (finish >= 0) finReward(finish);
   }
   function order(src, power, x, y, z, hx, hz) {
@@ -8843,7 +9756,7 @@ const CoopHits = (() => {
   }
   function contact(src, key, type) {
     const a = CoopFoes.lookup(key);
-    if (!a?.alive || a.fin || !Number.isInteger(type) || type < 0 || type > 5) return;
+    if (!a?.alive || a.fin || a.safe || !Number.isInteger(type) || type < 0 || type > 6) return;
     const x = src.x, y = src.y + (type === 1 ? src.h + .4 : 1.3), z = src.z;
     const dx = a.x - x, dy = a.y + .9 - y, dz = a.z - z;
     if (type === 1) {
@@ -8857,8 +9770,12 @@ const CoopHits = (() => {
     if (len > 4 || Math.abs(a.y - src.y) > 2 || !allow(src, 'melee', .45) ||
         !clearLine(x, y, z, a.nx, a.ny, a.nz)) return;
     const k = type - 2;
-    if (k >= 0 && (k >= 2) === (a.kind === K_ZOM) && a.hp <= a.maxHp * .45) {
-      a.fin = true; a.vx = a.vy = a.vz = 0; a.flinch = 1; a.yaw = Math.atan2(fx, fz);
+    const rear=k===FULL_NELSON;
+    if (k >= 0 && !a.titan && (rear ?
+        behindRaider(a,src) && len<=2.85 && Math.abs(a.y-src.y)<=.95 && src.onG &&
+        boxFree(src.x,src.y,src.z,src.hw,1.8) :
+        (k >= 2) === (a.kind === K_ZOM) && a.hp <= a.maxHp * .45)) {
+      a.fin = true; a.vx = a.vy = a.vz = 0; a.flinch = 1; a.yaw = rear ? Math.atan2(-fx,-fz) : Math.atan2(fx, fz);
       holds.set(src, {a, pose:{...src}, t:0, kind:k, px:x, py:src.y, pz:z, fx, fz, rx:-fz, rz:fx,
         ax:a.x, ay:a.y, az:a.z, done:false, ly:0});
     } else if (k < 0) {
@@ -8909,7 +9826,8 @@ const CoopHits = (() => {
       case 'shot': showShot(...d); break;
       case 'wound': showWound(...d); break;
       case 'kill':
-        if (m >= -1 && m <= 3 && Number.isInteger(m) && (z === K_SOL || z === K_ZOM)) credit(...d);
+        if (Number.isInteger(m) && ((z===K_SOL && [-1,0,1,FULL_NELSON].includes(m)) ||
+            (z===K_ZOM && [-1,2,3].includes(m)) || (z===K_TITAN && m===-1))) credit(...d);
         break;
       case 'order': if (x !== TowerNet.id || y>=3) callIn(null, ...d.slice(1)); break;
       case 'burst':
@@ -9256,7 +10174,7 @@ function aimAssist(dt) {
   let best = null, bs = 1e9, bx = 0, by = 0, bz = 0, focus = 0, proximity = 0;
   const eyeY = P.y + Math.min(P.h - .12, P.eye);
   for (let i = 0; i < actors.length; i++) {
-    const a = actors[i]; if (!a.alive) continue;
+    const a = actors[i]; if (!a.alive || a.safe) continue;
     let mix = ads ? 1 : 0;
     if (touch) {
       // Follow the upper chest, keeping a deliberate sighted headshot intact.
@@ -9470,7 +10388,11 @@ function playerStep(dt) {
   if (!boxFree(P.x, P.y, P.z, P.hw, P.h)) unstick(P);
   const mv = Math.hypot(P.x - ox, P.z - oz); P.spd = mv / Math.max(dt, 1e-4);
   P.gait += mv / lerp(1.4, 2.5, clamp((P.spd - 3.2) / 3.4, 0, 1));
-  const sn = Math.floor(P.gait * 2); if (sn !== P.stepN) { P.stepN = sn; if (P.onG && P.spd > 1.6 && P.slideT <= 0 && P.rollT <= 0) sfx('step', P.spr ? 1.1 : .6); }
+  const sn = Math.floor(P.gait * 2);
+  if (sn !== P.stepN) {
+    P.stepN=sn; // advance silently even when crouched, so standing up never replays a step
+    if (P.onG && P.spd > .8 && !P.stance && P.slideT<=0 && P.rollT<=0) runnerFoot(P);
+  }
   P.stepOff = damp(P.stepOff, 0, 13, dt);
   P.cr = damp(P.cr, P.stance === 1 || P.rollT > 0 ? 1 : 0, 13, dt); P.pr = damp(P.pr, P.stance === 2 ? 1 : 0, 9, dt); P.sl = damp(P.sl, P.slideT > 0 ? 1 : 0, 14, dt);
   P.lean = damp(P.lean, clamp((P.vx * cy - P.vz * sy) * .03, -.2, .2), 8, dt);
@@ -9633,11 +10555,17 @@ function drawPlayer() {
   drawActor(P, GS, 1); drawFP();
 }
 // a new game: you start in the drop zone with a pistol and one throwing knife
+function runnerFoot(p) {
+  if(p.stance || !p.onG || !p.alive || p.slideT>0 || p.rollT>0)return;
+  p.lastFoot=T;p.footRadius=p.spr?18:10;
+  if(p===P){p.footBeat=(p.footBeat+1)&255;sfx('step',p.spr?1.1:.6)}
+  else if(Math.hypot(p.x-P.x,p.y-P.y,p.z-P.z)<24)sfxAt('step',p.x,p.y+.1,p.z,p.spr?.92:.56);
+}
 function resetPlayer() {
   Object.assign(P, { x: SPAWN.x, z: SPAWN.z, y: LOBBY_Y, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -.15, hp: 100, maxHp: 100, alive: true, dn: 0, dnT: 0, h: 1.8, stance: 0, cr: 0, pr: 0, sl: 0, slideT: 0, rollT: 0, rollCd: 0, ads: 0, adsOn: false, onG: true, stepOff: 0, hurtT: 0, regenT: 0, od: 0, recon: 0, rec: 0, bloom: 0, cash: 0, loot: 0, bounty: 0, kills: 0, raidT: 0, lastShot: -9, dmgT: 0, limp: false, aimBad: false, lower: 1, near: null, camD: 3, spd: 0, landV: 0,
     safe: true, hot: false, left: false, leftT: 0, knives: 1, knifeCd: 0, thr: 0, fall: 0, swg: 0, autoSl: false, sp3: 0, mel: 0, hov: 0, fin: false });
   P.swx=P.swy=P.dip=P.tilt=0; P.fov=P.view===1?70:66; P.eye=1.62;
-  finReset(); resetStreaks();
+  P.nelsons = 0; P.lastFoot=-99; P.footBeat=P.footRadius=0; finReset(); resetStreaks();
   P.inv = [null, null, mkW('pistol'), null]; P.hand = [2, -1]; P.swap = [0, 0]; P.pend = [-2, -2]; P.wi = [P.inv[2], null]; P.kick = [0, 0]; P.fpm.fill(0); P.mzp.fill(0);
   IN.lx = IN.ly = IN.mlx = IN.mly = 0; P.rkP = P.rkY = 0; AA.t = null; SW.st = 0; SW.on = false; SW.man = false; SW.own = false; SW.cand = false; SW.cd = 0; SW.ret = 0; actorPoints(P);
 }
@@ -9869,12 +10797,19 @@ function emitGrip(F,side,trigger,pal,pf){
 // differently (launched skyward, or driven into the ground). The effects are applied once at release.
 const MEL = { cd: 0, tgt: null, weak: false, pending: null };
 const FIN = { on: false, t: 0, dur: 0, a: null, kind: 0, n: 0, view: 1, px: 0, py: 0, pz: 0, fx: 0, fz: 1, rx: 1, rz: 0, cs: 1, done: false, ly: 0, lr: 1, lz: 1, hud: false, ax: 0, ay: 0, az: 0 };
-const FIN_DUR = [1.5, 1.3, 1.05, 1.25], FIN_NAME = ['Overhead hurl', 'Shoulder flip', 'Skyward', 'Ground slam'];
+const FULL_NELSON=4, NELSON_XP=150;
+// Facing is (-sin(yaw), -cos(yaw)). The whole rear half is valid, even
+// on an alerted, full-health raider. Same rule for the local and host checks.
+function behindRaider(a,p){
+  return !!a.raider && a.kind===K_SOL && !a.safe &&
+    (p.x-a.x)*Math.sin(a.yaw)+(p.z-a.z)*Math.cos(a.yaw)>.001;
+}
+const FIN_DUR = [1.5, 1.3, 1.05, 1.25, 1.62], FIN_NAME = ['Overhead hurl', 'Shoulder flip', 'Skyward', 'Ground slam', 'Full Nelson'];
 function meleeTarget() {
   if (!P.alive || P.safe || mode !== 'play') return null;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); let best = null, bd = 2.5;
   for (let i = 0; i < actors.length; i++) {
-    const a = actors[i]; if (!a.alive || a.fin || a.kind === K_PLY) continue;
+    const a = actors[i]; if (!a.alive || a.safe || a.fin || a.kind === K_PLY) continue;
     const dx = a.x - P.x, dz = a.z - P.z, d = Math.hypot(dx, dz); if (d > bd || Math.abs(a.y - P.y) > 1.5) continue;
     if (d > .45 && (dx * fx + dz * fz) / d < .42) continue;
     if (!clearLine(P.x, P.y + 1.3, P.z, a.nx, a.ny, a.nz)) continue;
@@ -9891,7 +10826,7 @@ function meleeTry() {
   if (MEL.cd > 0) return true;
   MEL.cd = .55;
   const dx = a.x - P.x, dz = a.z - P.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
-  if (a.hp <= a.maxHp * .45 && P.onG && finStart(a, ux, uz)) return true;
+  if ((behindRaider(a,P) || a.hp <= a.maxHp * .45) && P.onG && finStart(a, ux, uz)) return true;
   BladeAnim.begin(false);
   P.vx += ux * 3; P.vz += uz * 3;   // you step into it
   return true;
@@ -9907,12 +10842,12 @@ function meleeContact() {
 }
 function meleeBlow(a, src, ux, uz) {
   hitActor(a, 45, 1, ux, .1, uz, a.nx, a.ny, a.nz, src, null);
-  if (a.alive) { a.vx = ux * 5.5; a.vz = uz * 5.5; a.stag = .4; }
+  if (a.alive && !a.titan) { a.vx = ux * 5.5; a.vz = uz * 5.5; a.stag = .4; }
 }
 function meleeStep(dt) {
   MEL.cd -= dt; BladeAnim.step(dt);
   if (MEL.pending && (T - MEL.pending.at > 2 || !MEL.pending.a.alive)) MEL.pending = null;
-  MEL.tgt = FIN.on ? null : meleeTarget(); MEL.weak = !!MEL.tgt && MEL.tgt.hp <= MEL.tgt.maxHp * .45;
+  MEL.tgt = FIN.on ? null : meleeTarget(); MEL.weak = !!MEL.tgt && !MEL.tgt.titan && (behindRaider(MEL.tgt,P) || MEL.tgt.hp <= MEL.tgt.maxHp * .45);
 }
 // where a body comes down hard: a bite out of the floor, a ring of dust, and the stands on their feet
 function slamFx(x, y, z, pow, src = P) {
@@ -9927,6 +10862,7 @@ function finConfirm(key, kind) {
   if (kind === p.kind && P.alive && !P.safe && mode === 'play') finStart(p.a, p.ux, p.uz, kind);
 }
 function finStart(a, ux, uz, accepted) {
+  if (a.titan || a.safe) return false;
   if (FIN.on || !a.alive || SW.st >= 2 || Math.abs(a.y - P.y) > 1.5 ||
       (accepted === undefined && (a.fin || Math.abs(a.y - P.y) > .7 || (!a.onG && Math.abs(a.vy) > 4)))) return false;
   if (P.stance !== 0 || P.slideT > 0) { if (!boxFree(P.x, P.y, P.z, P.hw, 1.8)) return false; P.stance = 0; P.slideT = 0; P.h = 1.8; }   // you stand up for it
@@ -9935,7 +10871,8 @@ function finStart(a, ux, uz, accepted) {
   // each kind of enemy has its own two moves, taken in turn
   if (accepted !== undefined) FIN.kind = accepted;
   else {
-    if (zom) { FIN.lz = head ? 1 - FIN.lz : 1; FIN.kind = 2 + FIN.lz; } else { FIN.lr = head ? 1 - FIN.lr : 1; FIN.kind = FIN.lr; }
+    if(behindRaider(a,P))FIN.kind=FULL_NELSON;
+    else if (zom) { FIN.lz = head ? 1 - FIN.lz : 1; FIN.kind = 2 + FIN.lz; } else { FIN.lr = head ? 1 - FIN.lr : 1; FIN.kind = FIN.lr; }
     // Wait for the single host lock before taking the camera or granting the
     // short immunity. Two simultaneous finish attempts cannot both hold it.
     if (CoopHits.guest()) {
@@ -9950,30 +10887,34 @@ function finStart(a, ux, uz, accepted) {
   FIN.ax = a.x; FIN.ay = a.y; FIN.az = a.z;
   P.yaw = Math.atan2(-ux, -uz); P.pitch = 0; P.vx = P.vy = P.vz = 0; P.adsOn = false; P.ads = 0; IN.fire[0] = IN.fire[1] = false;
   FIN.view = P.view; P.view = 3; P.wi[0] = P.wi[1] = null;   // both hands are needed
-  a.fin = true; a.vx = a.vy = a.vz = 0; a.flinch = 1; a.yaw = Math.atan2(ux, uz);
+  a.fin = true; a.vx = a.vy = a.vz = 0; a.flinch = 1; a.yaw = FIN.kind===FULL_NELSON ? P.yaw : Math.atan2(ux, uz);
   const w = a.wi[0]; if (w) { dropGun(w.id, w.mag, Math.max(w.d.mag, Math.round(w.res * .4)), a.x, a.y + 1.3, a.z, rr(-2, 2) - ux * 2, 5, rr(-2, 2) - uz * 2); a.wi[0] = null; }   // the gun is knocked out of their hands
   // the camera stands off to whichever side has the room
   let best = 1, bd = -1;
   for (const s of [1, -1]) { const d = rayV(P.x + ux * .7, P.y + 1.4, P.z + uz * .7, FIN.rx * s * .97, .1, FIN.rz * s * .97, 5) ? RH.t : 5; if (d > bd + .2) { bd = d; best = s; } }
   FIN.cs = best;
-  big('Finisher'); sfx('streak'); CROWD.v = 1;
+  big(FIN.kind===FULL_NELSON ? 'FULL NELSON' : 'Finisher'); sfx('streak'); CROWD.v = 1;
   return true;
 }
 function finEnd() {
   const a = FIN.a;
   if (a && a.alive && !FIN.done) { a.fin = false; defeat(a, FIN.fx, 0, FIN.fz, 1, P, false); }
-  if (a) a.fin = false;
+  if (a) {a.fin=false;a.hov=0;}
   FIN.on = false; FIN.a = null; P.hov = 0; P.stepOff = 0;
   if (P.alive) { P.view = FIN.view; if (P.inv) for (let h = 0; h < 2; h++) P.wi[h] = P.hand[h] >= 0 ? P.inv[P.hand[h]] : null; }
   IN.knifeP = IN.jumpP = IN.rollP = false; MEL.cd = .35;
 }
 function finReset() {
   MEL.pending = null;
-  if (FIN.on) { const a = FIN.a; if (a) a.fin = false; FIN.on = false; FIN.a = null; P.view = FIN.view; if (P.inv) for (let h = 0; h < 2; h++) P.wi[h] = P.hand[h] >= 0 ? P.inv[P.hand[h]] : null; }
+  if (FIN.on) { const a = FIN.a; if (a) {a.fin=false;a.hov=0;} FIN.on = false; FIN.a = null; P.view = FIN.view; if (P.inv) for (let h = 0; h < 2; h++) P.wi[h] = P.hand[h] >= 0 ? P.inv[P.hand[h]] : null; }
   P.hov = 0; MEL.cd = 0; MEL.tgt = null; MEL.weak = false; P.mel = 0;
 }
 // let go of them: from here the body is a thing in the world, and flies as it was thrown
 function finReward(kind) {
+  if(kind===FULL_NELSON){
+    P.nelsons=(P.nelsons||0)+1;
+    big('FULL NELSON  +'+NELSON_XP+' XP');
+  }
   P.cash += 60; P.bounty += 60; feed('Finisher: ' + FIN_NAME[kind] + ' +$60');
 }
 function finRelease(FIN, src, dx, dz, pow, vx, vy, vz, spin, head) {   // spin 0: laid down as it is; otherwise it tumbles, and lands hard
@@ -10000,7 +10941,37 @@ function finAnimate(dt, FIN, P, src) {
   if (a && !a.alive && !FIN.done) FIN.done = true;   // something else got them first
   // put the victim somewhere: upright at (x, y, z), or tipped by dn towards (ex, ez) about their feet
   const place = (x, y, z, dn, ex, ez) => { a.x = x; a.y = y; a.z = z; a.dn = dn; a.dnx = ex; a.dnz = ez; a.vx = a.vy = a.vz = 0; a.stepOff = 0; a.onG = dn === 0; a.flinch = 1; };
-  if (k === 0) {
+  if (k === FULL_NELSON) {
+    // Close from behind, thread both elbows under the arms, lock the
+    // fingers behind the head and turn the hold into a forward takedown.
+    const catchUp=S(0,.22),lock=S(.12,.45),brace=S(.41,.64),drive=S(.72,1.04),out=S(1.04,1.46);
+    const gap=.49-.13*lock+.46*drive, tilt=.12*brace+1.39*drive;
+    const lift=.11*brace*(1-drive);
+    const cx=lerp(FIN.ax,px+fx*gap,catchUp),cz=lerp(FIN.az,pz+fz*gap,catchUp);
+    const ground=lerp(FIN.ay,py,catchUp)+lift+.12*drive;
+    P.cr=.4*Math.sin(PI*lock)+.84*drive*(1-out);
+    P.lean=.16*brace*(1-out); P.hov*=1-out;
+    const reach=lerp(.46,.25,lock)+.52*drive, spread=lerp(.32,.042,lock)+.2*out;
+    const high=py+lerp(1.17,1.56,lock)+lift-1.01*drive+.41*out;
+    hands(px+fx*reach+rx*spread,high,pz+fz*reach+rz*spread,
+          px+fx*reach-rx*spread,high+.044*lock,pz+fz*reach-rz*spread);
+    if (held) {
+      place(cx,ground,cz,tilt,fx,fz);
+      a.hov=lock; a.cr=0; a.fall=0; a.lower=1;
+      for(let h=0;h<2;h++){
+        const sign=h ? -1 : 1, along=.24+Math.sin(tilt)*1.41;
+        a.hp3.set([cx+fx*along+rx*sign*.47,ground+1.63*Math.cos(tilt),
+                   cz+fz*along+rz*sign*.47],h*3);
+      }
+      if(t>=1.04){
+        a.hov=0;
+        sfxAt('thud',cx,py,cz,1.2); shakeAt(cx,py,cz,.38);
+        for(let i=0;i<6;i++)dust(cx+fx+fxr(-.35,.35),py+.08,cz+fz+fxr(-.35,.35),1,.7,.56,.41,.42);
+        finRelease(FIN,src,fx,fz,.8,fx*2.9,1.5,fz*2.9,0,false);
+      }
+    }
+    FIN.ly=lift-.43*drive*(1-out);
+  } else if (k === 0) {
     // ---- overhead hurl: seized, pressed overhead, turned to face the throw, and thrown ----
     const u1 = S(0, .2), u2 = S(.2, .62), th = S(.62, 1) * PI / 2, ex = rx * Math.cos(th) + fx * Math.sin(th), ez = rz * Math.cos(th) + fz * Math.sin(th), top = py + 1.97;
     if (held) {
@@ -10240,6 +11211,146 @@ const BladeAnim = (() => {
   return {SPEED,GRAVITY,SPIN,THROW,RELEASE,CONTACT,STRIKE,active,guard,lean,view,hand,draw,begin,step,aim,remote,recoil};
 })();
 
+// Medin holding cage. The bars and trapdoor are real voxels in genLobby.
+// Each fitting follows a voxel anchor, so nothing floats over a broken rail.
+// Bake four rotations once. All trim uses the existing lit and shadow batches.
+const prisonDraw = (() => {
+  const iron=[44,41,45,4], black=[23,21,24,4], worn=[116,107,94,4],
+    brass=[180,110,40,4], gold=[234,166,67,5], silk=[145,27,26,2],
+    bone=[244,201,134,3], steel=[212,197,168,5], red=[243,34,9,3],
+    amber=[255,130,27,3], spent=[69,39,31,4], clear=[112,235,178,3];
+  const parts=[];
+  // Raised cast lettering on the four lintels. X/Y pairs are stroke ends.
+  const glyphs={
+    C:[3,4,0,4, 0,4,0,0, 0,0,3,0],
+    E:[3,4,0,4, 0,4,0,0, 0,0,3,0, 0,2,2.35,2],
+    L:[0,4,0,0, 0,0,3,0],
+    0:[0,0,0,4, 0,4,3,4, 3,4,3,0, 3,0,0,0],
+    1:[.5,3,1.6,4, 1.6,4,1.6,0, .35,0,2.85,0],
+    2:[0,4,3,4, 3,4,3,2, 3,2,0,2, 0,2,0,0, 0,0,3,0],
+    3:[0,4,3,4, 3,4,3,0, 3,0,0,0, .75,2,3,2],
+    4:[0,4,0,2, 0,2,3,2, 2.7,4,2.7,0]
+  };
+  for(let side=0;side<4;side++){
+    const c=[1,0,-1,0][side],s=[0,1,0,-1][side];
+    const F=pmat(1,1,1,0,LOBBY_Y,0,0,90*side,0);
+    let group;
+    function anchor(x,y,z,detail=false,floor=false){
+      const wx=c*x+s*z,wz=c*z-s*x;
+      const index=vxOf(wx)*XS+vzOf(wz)*ZS+vyOf(LOBBY_Y+y);
+      group={index,F,detail,floor,list:[]};parts.push(group);
+    }
+    function box(x,y,z,w,h,d,col,rz=0,ry=0,step=-1,mesh=BOX){
+      group.list.push({m:pmat(w,h,d,x,y,z,0,ry,rz),col,mesh,step});
+    }
+    function stroke(x,y,u,v,z,width,col){
+      box((x+u)/2,(y+v)/2,z,Math.hypot(u-x,v-y)+width*.66,width,.023,col,Math.atan2(v-y,u-x)*180/PI);
+    }
+    // Numbered steel lintel with a deep bronze frame. Keep the lower edge
+    // above the 3.13 m jump envelope and the opening clear of trim.
+    anchor(.125,3.625,-5.875);
+    box(0,3.51,-5.59,2.99,.60,.22,brass);
+    box(0,3.51,-5.452,2.87,.51,.075,black);
+    const name='CELL0'+(side+1);
+    for(let n=0;n<name.length;n++){
+      const g=glyphs[name[n]],x=-1.127+n*.377+(n>=4?.115:0);
+      for(let j=0;j<g.length;j+=4)stroke(x+g[j]*.079,3.345+g[j+1]*.082,
+        x+g[j+2]*.079,3.345+g[j+3]*.082,-5.393,.048,n>=4?amber:bone);
+    }
+    for(const k of [-1,1]){
+      // The dark steel uprights carry five paired release lights. At five
+      // seconds the lights start counting down in step with the raid ticks.
+      const post=k*2.125;
+      anchor(post,1.55,-5.875);
+      box(post,1.65,-5.705,.24,2.71,.114,iron);
+      box(post+k*.089,1.65,-5.643,.032,2.71,.022,brass);
+      for(let j=0;j<5;j++)box(post,1.13+.235*j,-5.625,.124,.135,.05,amber,0,0,j);
+      for(const y of [.195,.89,2.65,3.31]){
+        anchor(post,y,-5.875);
+        box(post,y,-5.828,.277,.17,.42,worn);
+        box(post,y,-5.609,.18,.085,.036,black);
+      }
+      // Warm lamps in hoods and triangular braces outside the doorway.
+      anchor(k*2.875,2.65,-5.875);
+      box(k*2.85,2.66,-5.68,1.02,.28,.27,black);
+      box(k*2.85,2.65,-5.526,.86,.109,.056,bone);
+      box(k*2.85,2.81,-5.626,1.05,.054,.45,brass);
+      box(k*2.5,2.96,-5.648,.92,.09,.09,worn,-k*47);
+      for(let t=1;t<=4;t++){
+        const x=k*(2.125+.75*t);
+        anchor(x,.875,-5.875,true);
+        box(x,.875,-5.737,.295,.219,.085,iron);
+        box(x,.875,-5.677,.094,.094,.039,brass,45);
+        anchor(x,3.28,-5.875,true);
+        box(x,3.28,-5.875,.288,.123,.288,worn);
+      }
+    }
+    // A torn oxblood standard with crossed arena swords and a shield boss.
+    const a=3.625;
+    anchor(a,2.625,-5.875);
+    box(a,2.43,-5.64,1.22,.074,.078,brass);
+    box(a,1.84,-5.65,.96,1.14,.045,silk);
+    for(const k of [-1,1]){
+      box(a+k*.315,1.255,-5.65,.33,.31,.044,silk);
+      box(a+k*.446,1.75,-5.617,.042,1.29,.02,gold);
+      box(a+k*.263,2.375,-5.626,.13,.182,.059,silk);
+      stroke(a-.19*k,1.63,a+.26*k,2.20,-5.585,.078,steel);
+      stroke(a-.19*k,1.63,a-.305*k,1.482,-5.585,.051,brass);
+      stroke(a-.295*k,1.715,a-.085*k,1.545,-5.566,.054,gold);
+    }
+    box(a,1.97,-5.541,.285,.285,.067,brass,45);
+    box(a,1.97,-5.496,.166,.166,.044,black,45);
+    // One vacant shackle opposite each standard. Broken tally strokes
+    // on the inspection hatch run across the cuff's shadow.
+    anchor(-a,.875,-5.875);
+    box(-a,.782,-5.67,1.34,.395,.118,iron);
+    for(let j=0;j<4;j++)box(-a-.21+j*.13,.781,-5.601,.027,.25,.025,steel,-6+j);
+    stroke(-a-.295,.684,-a+.258,.872,-5.59,.023,steel);
+    anchor(-a,2.625,-5.875,true);
+    box(-a,2.55,-5.66,.238,.267,.284,iron);
+    for(let j=0;j<5;j++){
+      const y=2.345-j*.179,half=j%2?.022:.067,z=-5.516-(j%2)*.026;
+      for(const k of [-1,1]){
+        box(-a+k*half,y,z,.035,.219,.036,worn);
+        box(-a,y+k*.11,z,2*half+.03,.036,.039,worn);
+      }
+    }
+    for(let j=0;j<9;j++){
+      const ang=j*TAU/10;
+      box(-a+.156*Math.sin(ang),1.36+.156*Math.cos(ang),-5.518,.115,.055,.082,brass,-36*j);
+    }
+    // Recessed drains in the moving hatch, bounded by brass tracks.
+    // Each slat is checked against its own set of floor cells before draw.
+    for(let j=0;j<12;j++){
+      const z=-2.375-.25*j;
+      for(const k of [-1,1]){
+        anchor(k*.625,-.125,z,false,true);
+        box(k*.625,.009,z,1.14,.026,.094,worn);
+        box(k*1.21,.013,z,.063,.03,.248,brass);
+      }
+    }
+    // Edge warning chevrons stay on the fixed lip of the hatch.
+    for(let j=0;j<2;j++)for(const k of [-1,1]){
+      const z=-5.635-.18*j;
+      anchor(k*.375,-.125,z);
+      box(k*.32,.008,z,.645,.02,.077,gold,0,-k*10);
+    }
+  }
+  return function prisonDraw(){
+    if(Math.abs(cam.y-LOBBY_Y)>23 || cam.x*cam.x+cam.z*cam.z>32*32 ||
+       !sphereVisible(0,LOBBY_Y+1.8,0,9))return;
+    const detail=QUAL.det>.55&&Math.abs(cam.y-LOBBY_Y)<9;
+    const seconds=Math.ceil(drop.t), opening=drop.open;
+    for(const group of parts){
+      if(!vox[group.index] || (group.detail&&!detail) || (group.floor&&opening))continue;
+      for(const p of group.list){
+        const col=p.step<0?p.col:opening?clear:seconds>5?amber:p.step<seconds?red:spent;
+        emitPart(BT[GW][p.mesh],p.m,group.F,0,col[0],col[1],col[2],col[3]);
+      }
+    }
+  };
+})();
+
 // Per-frame light rig. The sun stays fixed in the sky. Its reflected light
 // changes from cool air and pale sandstone to steel, smoke and furnace glow.
 const DECK_LIGHTS = [
@@ -10368,6 +11479,7 @@ function shadowPass(cx, cy, cz) {
 }
 function render(focusX, focusY, focusZ) {
   deckAtmosphere();
+  prisonDraw();
   for (const g of BT) for (const b of g) uploadBatch(b);
   if (SH.on && SH.ok && (QUAL.shEvery < 2 || (frameNo & 1) === 0)) shadowPass(focusX, focusY, focusZ);
   postBegin();
@@ -10618,13 +11730,13 @@ const DDCareer = window.DDCareer = (() => {
     if(!legal(ids,level()))return false;
     state.kit=sort(ids);persist();return true;
   }
-  function settle({uid,mode:kind,kills,won,best,used,quit}){
+  function settle({uid,mode:kind,kills,won,best,used,quit,nelsons}){
     const id=String(uid||'');
     const fromDisk=read(state.name);
     if(saved&&fromDisk&&fromDisk.games>=state.games)state=fromDisk;
     if(!id||state.last.includes(id))return {line:'Match already counted',xp:0};
     const before=level(),k=number(kills),u=number(used);
-    const xp=100*k+50*u+(won?350:0)+(quit?0:75);
+    const xp=100*k+NELSON_XP*Math.min(k,number(nelsons))+50*u+(won?350:0)+(quit?0:75);
     state.xp=number(Math.min(1e9,state.xp+xp));state.games++;
     state.kills+=k;state.used+=u;state.wins+=won?1:0;state.best=Math.max(state.best,number(best));
     state.last.push(id);state.last=state.last.slice(-64);
@@ -11306,18 +12418,19 @@ function startRaid() {
   if (P.inv[0] || P.inv[1]) { const s = P.inv[0] ? 0 : 1; P.hand[0] = s; P.wi[0] = P.inv[s]; }
   drop.t = 30; drop.open = false; drop.openT = 0; drop.msgT = -9;
   navFlood(P.x, P.z, NLAY - 1); for (let L = 1; L < NLAY; L++) dropFlood(L, P.x, P.z); navT = .4;
-  // Place the lookout patrols and the Scorched before the drop.
+  // The host owns the roster, including the prisoners and the gear they can win.
   if(!TowerNet.active||TowerNet.host){
-  let ns = 0; for (const s of sentrySpots) if (ns < 5) { spawnSoldier(s[0], s[1], s[2], true); ns++; }
-  for (let L = 0; L < NLAY; L++) for (let i = 0; i < (L ? 3 : 2); i++) { const p = freeSpot(6, 60, rr(-25, 25), rr(-25, 25), L); if (p && !(L === NLAY - 1 && Math.hypot(p[0], p[2]) < 13)) spawnSoldier(p[0], p[1], p[2]); }
+  seedPrisoners();
+  seedRaiders();
   seedScorched();
+  Titans.seed();
   }
   resetBag();if(!TowerNet.active||TowerNet.host){placeChests();spawnGuns()}bagUpdate();
   stormR = 76; exitT = 0; zT = 20; killT = -9; multi = 0; streak = 0; bestStreak = 0; lavaT = 0;
   for (const f of feedL) f.el.remove(); feedL.length = 0;
   mode = 'play'; $('menu').hidden = true; hubLeave(); hudT = 0; stage.classList.add('play');
   crowdSay('start'); meshPlace();
-  big('Drop zone'); toast('Nothing can hurt you up here. Step off an edge to drop in, or wait: the floor opens in 30 seconds.', 6);
+  big('Prisoner intake'); toast('Four gates. Drop now or wait 30 seconds for the floor to open. Gold-armored raiders carry rare gear.', 6);
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
 }
 function endRaid(ok, why) {
@@ -11327,7 +12440,7 @@ function endRaid(ok, why) {
   finReset();
   resetFingers();mode = 'end'; stage.classList.remove('play'); SW.st = 0; SW.on = false; SW.man = false; swHeld = false; fireBtn = mouseL = mouseR = false; IN.fire[0] = IN.fire[1] = false; P.adsOn = false; AA.t = null;
   // what the raid came to: out alive, the cash and the guns you carry are banked; down, the kit you took in is gone
-  const rep = { ok: !!ok, why: why || '', cash: P.cash, loot: P.loot, bounty: P.bounty, kills: P.kills, best: bestStreak, used: streakUses, time: P.raidT, guns: [], knives: 0, lost: null };
+  const rep = { ok: !!ok, why: why || '', cash: P.cash, loot: P.loot, bounty: P.bounty, kills: P.kills, nelsons: P.nelsons, best: bestStreak, used: streakUses, time: P.raidT, guns: [], knives: 0, lost: null };
   bagBank(rep);
   bedStop(); crowdSay(ok ? 'extract' : 'death');
   if (ok) { const b = raidBank(P.inv, P.knives, P.cash, P.kills,rep.packed); rep.guns = b.guns.map(id => ({ id, sold: false })); rep.knives = b.knives; sfx('win'); }
@@ -11344,9 +12457,9 @@ function showMenu() { hubTotals(); $('go').textContent = played ? 'Redeploy' : '
 function onDefeat(a, src, head) {
   if (src !== P) return;
   P.kills++; streak++; if (streak > bestStreak) bestStreak = streak;
-  const gain = a.kind === K_SOL ? 120 : 30; P.cash += gain; P.bounty += gain;
+  const gain = a.kind===K_TITAN ? 500 : a.kind === K_SOL ? 120 : 30; P.cash += gain; P.bounty += gain;
   multi = T - killT < 3.5 ? multi + 1 : 1; killT = T;
-  feed((head ? 'Headshot. ' : '') + (a.kind === K_SOL ? 'Raider' : 'Zombie') + ' down +$' + gain + '  ·  +100 XP');
+  feed((head ? 'Headshot. ' : '') + (a.kind===K_TITAN ? 'Boss' : a.prisoner ? 'Rival' : a.kind === K_SOL ? 'Raider' : 'Zombie') + ' down +$' + gain + '  ·  +100 XP');
   if (multi >= 2) big(['', '', 'Double', 'Triple', 'Multi', 'Rampage'][Math.min(5, multi)] + (multi < 5 ? ' takedown' : ''));
   sfx(head ? 'head' : 'kill'); AA.chain = .6; crowdSay('kill');
   earnStreak();
@@ -11517,26 +12630,17 @@ function radar() {
   for (const a of PYL) for (const b of PYL) dot(wxOf(a), wxOf(b), 'rgba(236,231,216,.3)', 4.5);   // the pylons, to keep your bearings
   g.strokeStyle = '#ff5a3c'; g.lineWidth = 4; g.beginPath(); g.arc(c + (-P.x * cy + P.z * sy) * sc, c + (-P.x * sy - P.z * cy) * sc, stormR * sc, 0, TAU); g.stroke();
   for (const e of EXITS) dot(e[0], e[1], '#4fd08a', 7, 1);
-  for (const k of caches) if (lv(k.y)&&k.items.length) dot(k.x, k.z, ['#ffbe54','#66ffa1','#92d8ff','#ff6544','#dbc89a'][k.kind], 4);
+  for (const k of caches) if (lv(k.y)&&k.items.length) dot(k.x, k.z, ['#ffbe54','#66ffa1','#92d8ff','#ff6544','#dbc89a','#d492ff'][k.kind], 4);
   for (const p of pickups) { if (p.d.pw) dot(p.x, p.z, '#6ee0ff', 5.5, 1); else if (lv(p.y)) dot(p.x, p.z, '#ece7d8', 2.5); }
   if(TowerNet.active)for(const a of TowerNet.peers.values())if(a.alive){dot(a.x,a.z,'#092737',7,1);dot(a.x,a.z,'#61faff',5,1)}
   const all = P.recon > 0;
   for (const a of actors) if (a.alive && (all || lv(a.y))) {
     const d = Math.hypot(a.x - P.x, a.z - P.z);
-    if (a.kind === K_SOL) { if (all || d < 24 || T - (a.ai.shotT || -9) < 2.5) dot(a.x, a.z, '#ff3b30', 5); }
+    if(a.titan){dot(a.x,a.z,'#260900',11);dot(a.x,a.z,'#ff562b',9);dot(a.x,a.z,'#ffef95',5)}
+    else if (a.kind === K_SOL) { if (all || d < 24 || T - (a.ai.shotT || -9) < 2.5) dot(a.x, a.z, a.raider?'#ffbb42':'#ff3b30', 5); }
     else if (all || d < 30) {dot(a.x,a.z,'#17110d',8);dot(a.x,a.z,a.lavaZombie?'#ff9237':'#bfff39',6);if(a.lavaZombie)dot(a.x,a.z,'#fff3ba',2.7)}
   }
   g.fillStyle = '#fff'; g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c - 6, c + 6); g.lineTo(c + 6, c + 6); g.fill(); g.restore();
-}
-// Grapple status sits near the reticle. Enemies are identified by appearance and radar only.
-function dangerHud(){
-  const cable=$('cable-state');
-  cable.hidden=!SW.st||FIN.on;
-  if(!cable.hidden){
-    const m=Math.max(0,Math.round(Math.hypot(SW.ax-P.x,SW.ay-P.y-1.3,SW.az-P.z)));
-    const action=SW.st===1?'HOOK':SW.st===3?'CLIMB':SW.man&&!SW.zip?'SWING':'PULL';
-    setT(cable,action+'  /  '+m+' m');
-  }
 }
 const barEl = [];
 function barBuild() {
@@ -11555,7 +12659,7 @@ function hud(dt) {
   if (hmT > 0 && (hmT -= dt) <= 0) $('hm').style.opacity = 0;
   for (let i = feedL.length - 1; i >= 0; i--) { const f = feedL[i]; f.t -= dt; if (f.t <= 0) { f.el.remove(); feedL.splice(i, 1); } else if (f.t < .4) f.el.style.opacity = 0; }
   if (mode !== 'play') return;
-  dangerHud();
+
   const w = P.wi[0] || P.wi[1], dual = !!(P.wi[0] && P.wi[1]), cr = $('cross'), lk = $('lock');
   const sights = !!w && !dual && P.ads > .75 && P.view === 1;   // down the iron sights: the gun's own sights take over from the crosshair
   const foc = VIEW.h / (2 * cam.tanV), gap = (5 + (w ? (lerp(w.d.sp, w.d.ads, P.ads) * (dual ? 1.7 : 1) * (1 + P.spd * .1) + P.bloom) : .012) * 2.02 * foc).toFixed(0) + 'px';   // foc: css pixels for a slope of one, so the gap shows the spread whatever the screen and the zoom
@@ -11572,16 +12676,17 @@ function hud(dt) {
   setT($('cash'), '$' + P.cash);
   setT($('storm'), !P.left ? (drop.open ? 'Drop now' : 'Drop in ' + Math.ceil(drop.t) + 's') : P.raidT < STORM_AT ? 'Storm in ' + Math.ceil(STORM_AT - P.raidT) + 's' : 'Storm radius ' + Math.round(stormR) + ' m');
   const L = layerOf(P.y);
-  setT($('lvl'), P.y > LOBBY_Y - 3 ? 'Drop zone, ' + Math.round(P.y) + ' m up' : L === 0 ? '5/5 · Slag Pit · Extract' : (NLAY - L) + '/' + NLAY + ' · ' + TH[mapInfo.th[L]].n + ' · Deck ' + L);
-  let ns = 0, nz = 0; for (const a of actors) if (a.alive && layerOf(a.y)===L) { if (a.kind === K_SOL) ns++; else nz++; }
+  setT($('lvl'), P.y > LOBBY_Y - 3 ? 'Holding cell · ' + Math.round(P.y) + ' m up' : L === 0 ? '5/5 · Slag Pit · Extract' : (NLAY - L) + '/' + NLAY + ' · ' + TH[mapInfo.th[L]].n + ' · Deck ' + L);
+  let ns = 0, nz = 0, rivals = 0; for (const a of actors) if (a.alive && layerOf(a.y)===L) { if (a.prisoner) rivals++; else if (a.kind === K_SOL) ns++; else if (a.kind === K_ZOM) nz++; }
+  Titans.hud(L);
   const threat=$('foes');
   threat.style.setProperty('--risk',Math.min(100,20*(NLAY-L))+'%');
   threat.style.color=L===0?'#ffbd80':'#f5ebcf';
-  setT(threat, ns + (ns===1?' raider':' raiders') + ' · ' + nz + (nz===1?' zombie':' zombies'));
+  setT(threat, (rivals ? rivals + (rivals===1?' rival · ':' rivals · ') : '') + ns + (ns===1?' raider':' raiders') + ' · ' + nz + (nz===1?' zombie':' zombies'));
   const hp = $('hp'), hv = Math.max(0, Math.ceil(P.hp)); if (hp._v !== hv) { hp._v = hv; hp.firstElementChild.style.width = hv + '%'; hp.firstElementChild.style.background = hv < 30 ? 'var(--hot)' : P.od > 0 ? 'var(--acc)' : 'var(--ok)'; hp.lastElementChild.textContent = hv; }
   let am = '';
   for (const h of [0, 1]) { const wi = P.wi[h]; if (wi) am += (am ? '\n' : '') + (dual ? (h ? 'L ' : 'R ') : '') + wi.d.n + '  ' + (wi.rl > 0 ? 'reloading' : (P.od > 0 && !wi.d.pw ? '∞' : wi.mag) + ' / ' + wi.res); }
-  const ae = $('ammo'); if (P.safe) am = 'Weapons locked in the drop zone'; if (ae._t !== am) { ae._t = am; ae.style.whiteSpace = 'pre-wrap'; ae.textContent = am || (INP.mode === 'pad' ? 'Hands empty: press ' + padG().y : INP.mode === 'kbm' ? 'Hands empty: press 1 to 4' : 'Hands empty: tap L or R on a weapon'); }
+  const ae = $('ammo'); if (P.safe) am = 'Weapons unlock on the drop'; if (ae._t !== am) { ae._t = am; ae.style.whiteSpace = 'pre-wrap'; ae.textContent = am || (INP.mode === 'pad' ? 'Hands empty: press ' + padG().y : INP.mode === 'kbm' ? 'Hands empty: press 1 to 4' : 'Hands empty: tap L or R on a weapon'); }
   for (let s = 0; s < 4; s++) {
     const e = barEl[s], wi = P.inv ? P.inv[s] : null, a = wi ? wi.d.n : 'Empty', b = wi ? wi.mag + ' / ' + wi.res : s < 2 ? 'long gun' : 'sidearm';
     if (e.a !== a) { e.a = a; e.tx.nodeValue = a; } if (e.b !== b) { e.b = b; e.sm.textContent = b; }
@@ -11591,7 +12696,7 @@ function hud(dt) {
   $('bads').classList.toggle('on', P.adsOn); const bc = $('bcrouch'); bc.classList.toggle('on', P.stance > 0); setT(bc, P.stance === 2 ? 'Prone' : 'Crouch');
   if(joystick)jb.classList.toggle('running',!!P.spr);
   $('odv').style.opacity = P.od > 0 ? 1 : 0; $('bswing').classList.toggle('on', SW.st > 0);
-  const bk = $('bknife'); setT(bk, MEL.tgt ? (MEL.weak ? 'Finish' : 'Strike') : 'Knife ' + P.knives); bk.classList.toggle('off', P.knives < 1 && !MEL.tgt); bk.classList.toggle('on', !!MEL.tgt && MEL.weak);
+  const bk = $('bknife'); setT(bk, MEL.tgt ? (behindRaider(MEL.tgt,P) ? 'Nelson' : MEL.weak ? 'Finish' : 'Strike') : 'Knife ' + P.knives); bk.classList.toggle('off', P.knives < 1 && !MEL.tgt); bk.classList.toggle('on', !!MEL.tgt && MEL.weak);
   hintTick(dual);
   radar();
 }
@@ -11912,7 +13017,7 @@ function fxFrame(dt) {
 function drawActors() {
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i], d = Math.abs(a.x - cam.x) + Math.abs(a.z - cam.z) + Math.abs(a.y - cam.y) * .6;
-    if (d > 120 || !(d < 14 || sphereVisible(a.x, a.y + .9, a.z, 1.7))) continue;
+    if (d > 120 || !(d < 14 || sphereVisible(a.x, a.y + a.h*.5, a.z, a.titan?5.8:1.7))) continue;
     drawActor(a, GW, d > 40 ? 1 : 0);
   }
 }
@@ -12329,8 +13434,8 @@ const packSell=()=>bag.items.reduce((n,o)=>n+(o.d?0:medinSupplies[o.item][2]),0)
 const gunCopy=o=>Object.assign(mkW(o.id),{mag:o.mag,res:o.res,cd:Math.max(0,o.cd||0),lootToken:o.lootToken});
 const omit=(arr,obj)=>{const i=arr.indexOf(obj);if(i<0)return false;arr.splice(i,1);return true};
 const packSupply=item=>({item});
-const cacheTypes=['Field case','Medical case','Arms case','Breach case','Dropped gear'];
-const caseColors=[[245,175,54],[97,240,167],[131,205,255],[255,88,46],[219,200,154]];
+const cacheTypes=['Field case','Medical case','Arms case','Breach case','Dropped gear','Rare raider cache'];
+const caseColors=[[245,175,54],[97,240,167],[131,205,255],[255,88,46],[219,200,154],[212,146,255]];
 function resetBag(){
   bag.items=[];bag.near=null;bag.clock=0;bag.notice='';bag.heavy=0;
   closeBagView();
@@ -13101,7 +14206,7 @@ function hubTab(t) {
 // the end of a raid: the result goes on the Play panel, which is what shows when the lobby comes back
 function hubRaidEnd(r) {
   if(!r.career) r.career=DDCareer.settle({uid:(TowerNet.active?'coop-':'solo-')+Date.now().toString(36)+'-'+R().toString(36).slice(2),
-    mode:TowerNet.active?'coop':'solo',kills:r.kills,won:r.ok,used:r.used,best:r.best,quit:r.why==='You gave up the raid'});
+    mode:TowerNet.active?'coop':'solo',kills:r.kills,nelsons:r.nelsons,won:r.ok,used:r.used,best:r.best,quit:r.why==='You gave up the raid'});
   HUB.report = r; profNote = '';
   const mt = $('mt'); mt.className = r.ok ? 'ok' : ''; mt.innerHTML = r.ok ? 'Extracted' : 'You went <span>down</span>';
   const ng = r.guns.length, lost = r.lost && (r.lost.guns.length || r.lost.knives);
@@ -13211,7 +14316,7 @@ function dragScroll(el) {
 
 // Career strip is shared by Play and Streaks. No player-supplied string is
 // parsed as markup. Menu redraws never grant XP.
-const ddBrief='Descend five layers solo or with your squad. Search cases and watch for lime dots on radar. Dodge the lava zombies when they flare. Hold a green exit in the Slag Pit for 4 seconds.';
+const ddBrief='Slip behind a gold-armored raider and melee for a Full Nelson. Crouch or crawl for silent steps. Giants guard layers 4 and 5. Hold a green exit in the Slag Pit for 4 seconds.';
 const ddModes={solo:'Solo',coop:'Co-op',teams:'2 vs 2',pvp:'PvP',practice:'Practice'};
 let ddFocus='fault',ddSlot=1,ddMessage='';
 function ddArt(kind,cls){
@@ -13450,7 +14555,7 @@ const TowerNet=window.DDTower=(()=>{
     return waiting;
   }
   const wearKeys=['outfit','head','face','pack','finish','skin'];
-  const keys='x y z vx vy vz yaw pitch hp eye h cr pr sl gait spd lean swg swa swl swt swk swd fall thr mel stance rollT slideT spr lower ads thrH bladeHeld'.split(' ');
+  const keys='x y z vx vy vz yaw pitch hp eye h cr pr sl gait spd lean swg swa swl swt swk swd fall thr mel stance rollT slideT spr lower ads thrH bladeHeld footBeat hov'.split(' ');
   const round=x=>Math.round((Number.isFinite(x)?x:0)*1000)/1000;
   const clock=t=>Math.min(t,Math.max(0,lastSent)+.15);
   const running=()=>N.active&&live&&!done;
@@ -13471,8 +14576,9 @@ const TowerNet=window.DDTower=(()=>{
   }
   function spawn(a,id){
     a.x=SPAWN.x+(room.players.length===1?0:(id%2?1:-1)*.95);
-    a.y=LOBBY_Y;a.z=SPAWN.z+(id>1?1.6:0);a.eye=1.62;
-    a.safe=true;a.hot=false;a.onG=true;a.lastShot=-99;
+    a.y=LOBBY_Y;a.z=SPAWN.z+(room.players.length<=2 ? 0 : id>1 ? .95 : -.95);a.eye=1.62;
+    a.vx=a.vy=a.vz=0;a.left=false;a.leftT=0;
+    a.safe=true;a.hot=false;a.onG=true;a.lastShot=a.lastFoot=-99;a.footBeat=0;
     actorPoints(a);
   }
   function add(p){
@@ -13553,16 +14659,17 @@ const TowerNet=window.DDTower=(()=>{
     const v=keys.map(k=>round(+P[k]));
     return [v,P.onG?1:0,P.safe?1:0,P.hot?1:0,P.alive?1:0,
       P.wi[0]?.id||'',P.wi[1]?.id||'',SW.st?[round(SW.ax),round(SW.ay),round(SW.az)]:null,
-      T-P.lastShot<.16?1:0,round(P.kick[0]),round(P.kick[1]),...P.wi.map(w=>round(w?.rl>0?1-w.rl/w.rlDur:0))];
+      T-P.lastShot<.16?1:0,round(P.kick[0]),round(P.kick[1]),...P.wi.map(w=>round(w?.rl>0?1-w.rl/w.rlDur:0)), P.hov?Array.from(P.hp3,round):null];
   }
   function updatePeer(id,p){
     const a=peers.get(id);
-    if(!a||!a.alive||!Array.isArray(p)||p.length!==13)return;
+    if(!a||!a.alive||!Array.isArray(p)||p.length!==14)return;
     const [v,ground,safe,hot,alive,r,l,hook,firing,k0,k1]=p;
     if(!Array.isArray(v)||v.length!==keys.length||!v.every(x=>Number.isFinite(x)&&Math.abs(x)<10000)||
       Math.abs(v[0])>110||Math.abs(v[2])>110||v[1]<-50||v[1]>160||![0,1].includes(alive))return;
     a.age=0;a.sample=p;
     if(!alive||v[8]<=0){losePeer(a);return}
+    const prior=a.footBeat;
     const snap=!a.goal||Math.hypot(a.x-v[0],a.y-v[1],a.z-v[2])>5;
     a.goal=v;
     for(let i=snap?0:3;i<keys.length;i++)a[keys[i]]=v[i];
@@ -13570,6 +14677,10 @@ const TowerNet=window.DDTower=(()=>{
     a.hp=clamp(a.hp,0,100);a.onG=!!ground;a.safe=!!safe&&a.y>=LOBBY_Y-2&&!drop.open;
     a.hot=!!hot&&!a.safe;a.left=!a.safe;
     if(firing)a.lastShot=T;
+    if(a.footBeat!==prior&&Number.isInteger(a.footBeat)&&a.footBeat>=0&&a.footBeat<=255&&a.spd>.6)runnerFoot(a);
+    if(a.hov>0&&a.hov<=1&&Array.isArray(p[13])&&p[13].length===6&&
+       p[13].every((n,i)=>Number.isFinite(n)&&Math.abs(n-v[i%3])<5))a.hp3.set(p[13]);
+    else a.hov=0;
     for(let j=0;j<2;j++){
       const g=j?l:r;
       if((a.wi[j]?.id||'')!==g)a.wi[j]=typeof g==='string'&&Object.hasOwn(WD,g)?mkW(g):null;
@@ -13860,6 +14971,10 @@ const SquadCheck=(()=>{
     for(const a of actors)if(a.kind===K_ZOM&&a.alive&&!a.gone){
       const p=a.netPose||a;
       enemies.push([a.netEnemy,a.zTier,+!!a.lavaZombie,Math.ceil(a.hp),cm(p.x),cm(p.y),cm(p.z)]);
+    }
+    for(const a of actors)if(a.titan&&a.alive&&!a.gone){
+      const p=a.netPose||a;
+      enemies.push([a.netEnemy,NLAY+a.titan,cm(a.ai.wind||0),Math.ceil(a.hp),cm(p.x),cm(p.y),cm(p.z)]);
     }
     for(const c of caches)stock.push([c.lootId,cm(c.x),cm(c.y),cm(c.z),c.kind,+c.open,c.items.map(o=>[o.lootId,o.item||o.id,o.amount,o.mag,o.res])]);
     for(const p of pickups)stock.push([p.lootId,cm(p.x),cm(p.y),cm(p.z),p.id,p.mag,p.res]);
@@ -14516,7 +15631,7 @@ const ROOM=(()=>{
   let pending,active;
   // Share a rendezvous address with older builds so a version mismatch can
   // be reported before an incompatible guest is allowed into the raid.
-  const protocol=4, versionError='Game versions differ. Refresh both games and rejoin the room.';
+  const protocol=5, versionError='Game versions differ. Refresh both games and rejoin the room.';
   const onlineOnly=/(?:^|[?&])online=1(?:&|$)/.test(window.location?.search||'');
   const noLink='Could not open a direct game connection. Retry on another network or ask a different player to host.';
   const R={phase:'idle',training:false,host:false,id:-1,code:'',mode:'coop',players:[],seed:0,online:false,status:'',error:'',
@@ -14838,7 +15953,7 @@ function setupSquadsUI(){
     el('Kicker').textContent=(coop?'Medin · Five layers':'Foundry')+(lobby?' · '+R.players.length+' / 4 players':'');
     el('Co').setAttribute('aria-pressed',String(coop));el('Vs').setAttribute('aria-pressed',String(mode==='pvp'));el('Teams').setAttribute('aria-pressed',String(teams));
     el('Co').disabled=el('Vs').disabled=el('Teams').disabled=lobby&&!h;
-    el('Rule').textContent=teams?'Four players required. Ember and Frost face each other and the bots. The last team alive wins.':coop?'Grapple down five layers together. Search shared chests, fill your own pack and fight lava zombies in the Slag Pit. All survivors must hold a green exit for 4 seconds. Friendly fire is off.':'Last runner standing wins. Bots hunt everyone. Escape the closing storm by dropping to the lower decks.';
+    el('Rule').textContent=teams?'Four players required. Ember and Frost face each other and the bots. The last team alive wins.':coop?'Escape the cells together. Loot gold-armored raiders and face the giants on layers 4 and 5. All survivors must hold a green exit for 4 seconds. Friendly fire is off.':'Last runner standing wins. Bots hunt everyone. Escape the closing storm by dropping to the lower decks.';
     // A finished room stays in 'match' until the host requests a new round.
     // Never let a reconnect or roster refresh put the live status back on a report.
     const pending=!!result&&h&&coop&&!!window.DDTower?.pendingResult?.();
