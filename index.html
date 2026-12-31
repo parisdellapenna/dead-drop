@@ -2297,11 +2297,16 @@ function carve(wx, wy, wz, r, mode, src, replay) {
   carvedN = 0; carvedTotal = 0;
   if (x1 < x0 || y1 < y0 || z1 < z0) return 0;
   let n = 0, changed = 0, frame = 0;
+  // Search for detached structure only where a solid actually disappeared.
+  // The outside of the larger scorch halo never needs a connectivity flood.
+  let ax = WX, ay = WY, az = WZ, bx = -1, by = -1, bz = -1;
+  const panels = mode === 1 && r >= 3 ? catchDeckPanels(cx, cy, cz, rv) : null;
   // A blast does not leave a neat ball-shaped hole: it bites deeper here and leaves a spur there, and its rim is pitted.
   const lob = mode === 1 || (mode === 0 && rv >= 1.6), la = 2.7 / Math.max(rv, 1), lp = lob ? lhash(Math.floor(cx * 3), Math.floor(cy * 3), Math.floor(cz * 3)) : 0, p1 = (lp & 255) * .0246, p2 = ((lp >> 8) & 255) * .0246, p3 = ((lp >> 16) & 255) * .0246;
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
     const o = x * XS + z * ZS, ddx = x + .5 - cx, ddz = z + .5 - cz, d2h = ddx * ddx + ddz * ddz;
     if (d2h > rm * rm) continue;
+    const before = n;
     for (let y = y0; y <= y1; y++) {
       const m = vox[o + y]; if (m === 0) continue;
       const mm = m & 31;
@@ -2309,10 +2314,15 @@ function carve(wx, wy, wz, r, mode, src, replay) {
       if (lob && d2 > er * er * .58 && d2 < er * er * 1.72) er *= 1.03 + .12 * Math.sin(ddx * la + p1) * Math.cos(ddy * la * 1.3 + p2) + .08 * Math.sin(ddz * la * 1.7 + p3 + ddx * la * .6) + .1 * ((lhash(x, y, z) & 255) / 255 - .5);
       if (d2 <= er * er) {
         vox[o + y] = 0; n++; frame |= FRAME[m];
+        if (y < ay) ay = y; if (y > by) by = y;
         if (carvedN < 64) { const k = carvedN * 4; CARVED[k] = x; CARVED[k + 1] = y; CARVED[k + 2] = z; CARVED[k + 3] = m; carvedN++; }
         else if (fxR() < .12) { const k = ((fxR() * 64) | 0) * 4; CARVED[k] = x; CARVED[k + 1] = y; CARVED[k + 2] = z; CARVED[k + 3] = m; }
         if (!replay && mm === M.BARREL && (mode !== 1 || d2 > 20)) queueBoom(wxOf(x) + .12, wyOf(y) + .12, wxOf(z) + .12, src);
       } else if (mode === 1 && (m & SCORCH) === 0 && mm !== M.BEDROCK && mm !== M.GIRDER && d2 <= (er + 2.2) * (er + 2.2) && (shared ? lhash(x,y,z) / 4294967296 : R()) < .8) { vox[o + y] = m | SCORCH; changed = 1; }   // (the frame takes no scorch marks: on it that bit means cut loose)
+    }
+    if (n !== before) {
+      if (x < ax) ax = x; if (x > bx) bx = x;
+      if (z < az) az = z; if (z > bz) bz = z;
     }
   }
   // A bullet too light to take a whole voxel of something this tough out still chips at it: the one voxel it struck goes, now
@@ -2328,10 +2338,13 @@ function carve(wx, wy, wz, r, mode, src, replay) {
   if (n === 1 && carvedN === 1) dmgBall(CARVED[0] + .5, CARVED[1] + .5, CARVED[2] + .5, 1);   // one voxel gone: its own eight corners
   else if (n) dmgBall(cx, cy, cz, mode === 1 ? rv * 1.15 + 1.5 : mode === 2 ? rv + 1.2 : Math.min(rm, rv * 1.4) + 1.25);
   if (n || changed) {
-    worldEdited(x0, y0, z0, x1, y1, z1, n > 0);
+    if (n && bx < 0) { ax = bx = CARVED[0]; ay = by = CARVED[1]; az = bz = CARVED[2]; }
+    if (n) worldEdited(ax, ay, az, bx, by, bz, true);
+    if (changed) markRegion(x0, y0, z0, x1, y1, z1);
+    if (panels && n) for (const panel of panels) dropDeckPanel(panel);
     if (!replay && shared) CoopHits.cut(wx, wy, wz, r, mode);
   }
-  if (frame) frameQ.push(x0 - 1, y0 - 1, z0 - 1, x1 + 1, y1 + 1, z1 + 1);
+  if (frame) frameQ.push(ax - 1, ay - 1, az - 1, bx + 1, by + 1, bz + 1);
   return n;
 }
 function queueBoom(x, y, z, src) {
@@ -2439,7 +2452,8 @@ function support(b) {
   if (!nt) return -1;
   while (sp > 0) {
     const q = ISTK[--sp], qy = q % WY, qz = ((q / WY) | 0) % WZ, qx = (q / XS) | 0;
-    if (qy === yG) cnt++;
+    // A column hanging from its roof over a new hole carries no load.
+    if (qy === yG && vox[q - 1]) cnt++;
     let nq, v;
     if (qy < WY - 1) { nq = q + 1; v = vox[nq]; if (v !== 0 && v < 64) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } }
     if (qy > yG) { nq = q - 1; v = vox[nq]; if (v !== 0 && v < 64) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } }
@@ -2478,10 +2492,73 @@ function collapse(b) {
 }
 // ---- falling bodies ----
 const fbodies = []; let BS = new Uint8Array(1 << 16);
+// Save two patches of the deck under a large blast before carve removes
+// them. Only contiguous columns actually torn free can become moving slabs.
+// This path must depend on world state only, never camera or effects budgets.
+function catchDeckPanels(cx, cy, cz, rv) {
+  const L = Math.round((cy - GY) / LAYV), deck = YD(L);
+  if (L <= 0 || L >= NLAY || Math.abs(cy - deck) > rv * .67 || fbodies.length >= 8) return null;
+  const h = lhash(Math.floor(cx), deck, Math.floor(cz));
+  const side = Math.min(11, Math.floor(rv * .55)), half = side >> 1, panels = [];
+  for (const sign of [-1, 1]) {
+    const u = sign * Math.round(rv * .43), v = sign * (((h >>> 2) % 5) - 2);
+    const x0 = Math.floor(cx) - half + (h & 1 ? u : v);
+    const z0 = Math.floor(cz) - half + (h & 1 ? v : u);
+    if (x0 < 2 || z0 < 2 || x0 + side > WX - 2 || z0 + side > WZ - 2) continue;
+    const saved = new Int32Array(side * side);
+    for (let i = 0; i < side * side; i++) {
+      const x = x0 + (i / side | 0), z = z0 + i % side, p = x * XS + z * ZS + deck - 4;
+      if (vox[p - 1]) continue;
+      let col = 0;
+      for (let j = 0; j < 4; j++) {
+        const m = vox[p+j];
+        if (!m || frameMat(m) || (m & 31) === M.BARREL) { col = 0; break; }
+        col |= m << (j * 8);
+      }
+      saved[i] = col;
+    }
+    panels.push({x0,z0,side,saved,y0:deck-4,vy:-Math.min(8,rv*.24),sign});
+  }
+  return panels;
+}
+function dropDeckPanel({x0,y0,z0,side,saved,vy,sign}) {
+  if (fbodies.length >= 8) return; // reserve slots for full structures
+  const seen = new Uint8Array(saved.length);
+  for (let k = 0; k < saved.length; k++) {
+    const p = (x0 + (k / side | 0)) * XS + (z0 + k % side) * ZS + y0;
+    if (vox[p] || vox[p+1] || vox[p+2] || vox[p+3] || !saved[k]) seen[k] = 1;
+  }
+  let largest = [];
+  for (let k = 0; k < saved.length; k++) if (!seen[k]) {
+    const group = [k]; seen[k] = 1;
+    for (let i = 0; i < group.length; i++) {
+      const x = group[i] / side | 0, z = group[i] % side;
+      for (let j = 0; j < 4; j++) {
+        const nx = x + DX4[j], nz = z + DZ4[j], id = nx * side + nz;
+        if (nx < 0 || nx >= side || nz < 0 || nz >= side || seen[id]) continue;
+        group.push(id); seen[id] = 1;
+      }
+    }
+    if (group.length > largest.length) largest = group;
+  }
+  if (largest.length < 16) return;
+  const cells = new Int32Array(largest.length * 4);
+  let n = 0;
+  for (const k of largest) {
+    const base = (k / side | 0) | ((k % side) << 16);
+    for (let j = 0; j < 4; j++) cells[n++] = base | (j << 8) | ((saved[k] >>> (j * 8)) << 24);
+  }
+  spawnBody(cells,n,x0,y0,z0,side,4,side,vy);
+  const b = fbodies[fbodies.length - 1];
+  b.wx += sign * .31; b.wz -= sign * .19;
+}
 function makeIsland(s, e) {
   const n = e - s; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1, y1 = -1, z1 = -1;
   for (let t = s; t < e; t++) { const p = ITOUCH[t], y = p % WY, z = ((p / WY) | 0) % WZ, x = (p / XS) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   markRegion(x0, y0, z0, x1, y1, z1); navMark(x0, y0, z0, x1, y1, z1);
+  // Island removal can take the support out from under settled loot beyond
+  // the original blast radius. Wake it on the same structural tick.
+  wakeBodies(wxOf(x0) - .3, wyOf(y0), wxOf(z0) - .3, wxOf(x1 + 1) + .3, wyOf(y1 + 1) + .5, wxOf(z1 + 1) + .3);
   if (x0 < ISLB[0]) ISLB[0] = x0; if (y0 < ISLB[1]) ISLB[1] = y0; if (z0 < ISLB[2]) ISLB[2] = z0; if (x1 > ISLB[3]) ISLB[3] = x1; if (y1 > ISLB[4]) ISLB[4] = y1; if (z1 > ISLB[5]) ISLB[5] = z1;
   const sx = x1 - x0 + 1, sy = y1 - y0 + 1, sz = z1 - z0 + 1;
   if (n <= 28 || sx > 250 || sy > 250 || sz > 250) {
@@ -2503,6 +2580,20 @@ function colStats(cells, n, sx, sz) {
 function spawnBody(cells, n, x0, y0, z0, sx, sy, sz, vy, from, cut) {
   const st = colStats(cells, n, sx, sz), tl = n > 3000 ? .04 : .22;
   const b = { x0, y0, z0, sx, sy, sz, n, cells, bot: st.bot, cnt: st.cnt, vao: null, vbo: null, nq: 0, cy: 0, off: 0, vy, rx: 0, rz: 0, wx: fxr(-tl, tl), wz: fxr(-tl, tl), model: new Float32Array(16), t: 0 };
+  // Cache the bottom voxel of each occupied column. An entire sparse
+  // beam or an odd-width support can disappear between subsampled rays.
+  b.base = new Int32Array(Math.min(n, sx * sz)); b.points = 0;
+  for (let k = 0; k < b.bot.length; k++) if (b.bot[k] >= 0)
+    b.base[b.points++] = (x0 + (k / sz | 0)) * XS + (z0 + k % sz) * ZS + y0 + b.bot[k];
+  b.punched = !!from?.punched;
+  b.startV = vy;
+  let weight = 0;
+  for (let i = 0; i < n; i++) {
+    const m = (cells[i] >>> 24) & 31;
+    weight += m === M.LEAF ? .04 : (m === M.WOOD || m === M.PLANK) ? .35 :
+      (m === M.GIRDER || m === M.METAL) ? 1.5 : .94;
+  }
+  b.load = weight / Math.max(1, b.points);
   if (fbodies.length >= 10) { crumble(b, 0); return; }
   if (from && from.vao) { b.vao = from.vao; b.vbo = from.vbo; b.nq = from.nq; b.cy = from.cy + cut; b.rx = from.rx; b.rz = from.rz; b.wx = from.wx; b.wz = from.wz; from.vao = from.vbo = null; fbodies.push(b); return; }
   const PY = sy + 2, PZ = sz + 2, need = (sx + 2) * PY * PZ;
@@ -2525,21 +2616,67 @@ function pancake(b, dv) {
   if (h) spawnBody(hi, h, b.x0, b.y0 + dv + cut, b.z0, b.sx, b.sy - cut, b.sz, Math.min(-1.5, b.vy * .5), b, cut);
 }
 function bodyBlocked(b, dv) {
-  const st = b.sx * b.sz > 1400 ? 2 : 1;
-  for (let lx = 0; lx < b.sx; lx += st) for (let lz = 0; lz < b.sz; lz += st) {
-    const bt = b.bot[lx * b.sz + lz]; if (bt < 0) continue;
-    const y = b.y0 + bt + dv; if (y < 1 || vox[(b.x0 + lx) * XS + (b.z0 + lz) * ZS + y] !== 0) return true;
-  }
+  if (b.y0 + dv < 1) return true;
+  for (let i = 0; i < b.points; i++) if (vox[b.base[i] + dv]) return true;
   return false;
+}
+// Compare the downward energy per occupied column to the material in the
+// floor directly underneath. Replay already runs this exact structure tick,
+// so a second network cut would apply the same impact twice.
+function shearDeck(b, dv, speed) {
+  if (b.punched || speed < 12 || b.n < 96 || b.points > 1600) return false;
+  const power = Math.min(9, b.load * speed * speed * .004);
+  if (power < 1) return false;
+  let broken = 0, low = WY, high = 0;
+  for (let i = 0; i < b.points; i++) {
+    const p = b.base[i] + dv - 1, y = p % WY;
+    if (!vox[p] || y < YD(1)-4 || y >= YD(NLAY-1)) continue;
+    const d = YD(Math.round((y-GY)/LAYV)) - 4;
+    if (y < d || y > d+3) continue;
+    let cost = 0;
+    for (let j = 0; j <= y-d; j++) {
+      const m = vox[p-j] & 31;
+      if (frameMat(m) || m === M.BARREL) { cost = Infinity; break; }
+      if (m) cost += MATDEF[m][3];
+    }
+    if (power < cost) continue;
+    const x = p / XS | 0, z = (p / ZS | 0) % WZ;
+    for (let j = 0; j <= y-d; j++) {
+      const m = vox[p-j];
+      if (!m) continue;
+      vox[p-j] = 0; dmgVoxel(x,y-j,z);
+      if ((broken++ & 15) === 0) debrisVoxel(x,y-j,z,m,fxr(-3,3),fxr(-6,2),fxr(-3,3),1.15);
+    }
+    low = Math.min(low,d); high = Math.max(high,y);
+  }
+  if (!broken) return false;
+  b.punched = true;
+  const x1 = b.x0+b.sx-1, z1 = b.z0+b.sz-1;
+  dmgSubs(b.x0,low,b.z0,x1,high+1,z1);
+  worldEdited(b.x0,low,b.z0,x1,high,z1,true);
+  slabImpact(b,high+1,broken,speed);
+  return !bodyBlocked(b,dv-1);
 }
 function bodiesStep(dt) {
   for (let i = fbodies.length - 1; i >= 0; i--) {
-    const b = fbodies[i]; b.t += dt; b.vy = Math.max(-45, b.vy - 17 * dt); const ny = b.off + b.vy * dt;
+    const b = fbodies[i]; b.t += dt;
+    const vy = Math.max(-45,b.vy - 17 * dt), ny = b.off + (b.vy + vy) * .5 * dt;
+    b.vy = vy;
     b.rx += b.wx * dt; b.rz += b.wz * dt; bodyShed(b, dt);
     // it can drop a long way between two decks, so it goes down a voxel at a time and cannot skip through a floor
     const dv1 = Math.floor(ny * IVS + 1e-4); let dv = Math.floor(b.off * IVS + 1e-4), hit = false;
     while (dv > dv1) { if (bodyBlocked(b, dv - 1)) { hit = true; break; } dv--; }
     if (hit) {
+      // Use the speed at the actual contact plane, independent of how
+      // much of this frame would have carried the slab past it.
+      if (!b.punched) {
+        const speed = Math.sqrt(Math.min(45 * 45,b.startV * b.startV - 34 * dv * VS));
+        if (shearDeck(b,dv,speed)) {
+          b.off = dv * VS; b.vy = -speed * .42; b.wx *= -.45; b.wz *= -.45;
+          continue;
+        }
+        b.vy = -speed;
+      }
       fbodies.splice(i, 1);
       if (b.sy > 26 && b.n > 2500) pancake(b, dv); else crumble(b, dv);
       if (b.vao) { gl.deleteBuffer(b.vbo); gl.deleteVertexArray(b.vao); }   // unless what is left of it took the mesh over
@@ -2602,7 +2739,7 @@ function crumble(b, dv) {
   dmgSubs(Math.max(1, ex0), my0, Math.max(1, ez0), Math.min(WX - 1, ex1), eyT, Math.min(WZ - 1, ez1));
   markRegion(ex0, my0, ez0, ex1, eyT, ez1); navMark(ex0, my0, ez0, ex1, eyT, ez1);
   structQ.push(ex0, my0, ez0, ex1, eyT, ez1);   // rubble that came to rest on nothing but more rubble in mid-air has to be looked at again
-  onCrumble(wx0, wz0, wx1, wz1, by, b.n);
+  onCrumble(wx0, wz0, wx1, wz1, by, b.n, b);
 }
 const DX4 = [0, 1, 0, -1], DZ4 = [-1, 0, 1, 0];
 
@@ -2775,6 +2912,21 @@ function bodyShed(b, dt) {
   if (b.n < 60 || b.vy > -3 || fxR() > dt * 12 * bBudget) return;
   const c = b.cells[(fxR() * b.n) | 0];
   debrisVoxel(b.x0 + (c & 255), b.y0 + ((c >> 8) & 255) + Math.floor(b.off * IVS), b.z0 + ((c >> 16) & 255), c >>> 24, fxr(-1.2, 1.2), b.vy * .5, fxr(-1.2, 1.2), 1);
+}
+// A hot plume above the broken panel and a falling spray underneath it
+// let players on either deck see a second penetration coming.
+function slabImpact(b, y, count, speed) {
+  const x = wxOf(b.x0+b.sx*.5), z = wxOf(b.z0+b.sz*.5), top = wyOf(y);
+  const scale = clamp(count / 180,.25,1.3), extent = Math.min(4,Math.max(b.sx,b.sz)*VS*.5);
+  const n = Math.ceil((4+10*scale)*pBudget);
+  for (let i = 0; i < n; i++) {
+    const a = i*TAU/n, px = x + Math.cos(a)*extent, pz = z + Math.sin(a)*extent;
+    dust(px,top+fxr(.06,.48),pz,fxr(.55,1.15)+scale,.68,.56,.40,.51);
+    if (!(i%3)) sparks(px,top-1,pz,0,-1,0,4);
+  }
+  sfxAt('collapse',x,top,z,scale);
+  shakeAt(x,top,z,scale*.88);
+  debrisImpulse(x,top,z,extent+1,speed*.24);
 }
 // a column of a fallen body has gone into the lava at voxel (x, z): a line of fire where it went in, and the sound of it once
 let lavaTookT = -1, lavaTookN = 0;
@@ -7230,7 +7382,7 @@ const CoopFoes = (() => {
 // projectile impacts, terrain and kill credit. Reliable, ordered events travel
 // separately from interpolated enemy snapshots, which may skip entire deaths.
 const CoopHits = (() => {
-  const guns = Object.values(WD), powers = ['shock', 'strike', 'nova'];
+  const guns = Object.values(WD), powers = ['shock', 'strike', 'nova', 'fault', 'cross', 'bore', 'caldera'];
   const events = [], awarded = new Set(), holds = new Map(), sounds = new Map(), limits = new Map();
   const active = () => typeof TowerNet !== 'undefined' && TowerNet.active;
   const guest = () => active() && !TowerNet.host;
@@ -7359,10 +7511,17 @@ const CoopHits = (() => {
   }
   function callIn(src, index, x, y, z, hx, hz) {
     const power = powers[index];
-    if (!power || (index && Math.abs(Math.hypot(hx, hz) - 1) > .01)) return;
+    if (!Number.isInteger(index) || !power || (index && Math.abs(Math.hypot(hx, hz) - 1) > .01)) return;
+    if (index >= 3 && (Math.max(Math.abs(x),Math.abs(z))>HALF || y < -3 || y>WY*VS ||
+        (src && strikes.length>160))) return;
     if (src && (!near(src, x, y, z, index ? 100 : 7) || !allow(src, power, 2, 1))) return;
     if (index === 0) shockwave(src, {x, y, z});
     else planStrike(power, x, y, z, hx, hz, src);
+  }
+  // The host schedules real detonations. A guest's warning timer can only
+  // predict the countdown. This ordered visual cue follows the actual cut.
+  function burst(kind,x,y,z,core) {
+    events.push(['burst',powers.indexOf(kind),x,y,z,+core]);
   }
   function showSentry(x, y, z, ex, ey, ez) {
     beam(x, y, z, ex, ey, ez, 75, 232, 255, .075, .12);
@@ -7413,7 +7572,7 @@ const CoopHits = (() => {
     if (h < .2 || h > 2.1 || hw < .1 || hw > .65 || Math.hypot(dx, dz) > 3) return;
     smashThrough({x, y, z, h, hw}, dx, dz, true);
   }
-  const sizes = {shot:8, wound:12, kill:5, order:7, sentry:7, blast:5, cut:5, structure:2, smash:7};
+  const sizes = {shot:8, wound:12, kill:5, order:7, sentry:7, blast:5, cut:5, structure:2, smash:7, burst:5};
   function replay(row) {
     if (!Array.isArray(row) || typeof row[0] !== 'string' || sizes[row[0]] !== row.length - 1) return;
     const [type, ...d] = row;
@@ -7425,7 +7584,11 @@ const CoopHits = (() => {
       case 'kill':
         if (m >= -1 && m <= 3 && Number.isInteger(m) && (z === K_SOL || z === K_ZOM)) credit(...d);
         break;
-      case 'order': if (x !== TowerNet.id) callIn(null, ...d.slice(1)); break;
+      case 'order': if (x !== TowerNet.id || y>=3) callIn(null, ...d.slice(1)); break;
+      case 'burst':
+        if (Number.isInteger(x) && x>=3 && x<powers.length && (m===0 || m===1))
+          demolitionFx(powers[x], y, z, r, !!m);
+        break;
       case 'sentry': if (x !== TowerNet.id) showSentry(...d.slice(1)); break;
       case 'blast': if (r >= 0 && r <= 12 && m <= 30) explode(x, y, z, r, m, 0, null, 'echo'); break;
       case 'cut':
@@ -7461,7 +7624,7 @@ const CoopHits = (() => {
         carve(x, y + h * .5, z, h * .7, 2, null);
     }
   }
-  return {active, guest, host, reset, step, receive, fire, trace, wound, kill, order, sentry, cut, structure, blast, smash};
+  return {active, guest, host, reset, step, receive, fire, trace, wound, kill, order, sentry, cut, structure, blast, smash, burst};
 })();
 
 // ===== the player: movement, stances, camera, grappling hook, aim assist =====
@@ -9020,6 +9183,10 @@ const DDCareer = window.DDCareer = (() => {
   const catalog=[
     ['resupply','Resupply',2,1,'Reload every weapon and speed up reloads for 12 seconds.'],
     ['recon','Recon',3,1,'Track hostile positions through cover for 20 seconds.'],
+    ['fault','Faultline',4,1,'Aim across a deck. Nine charges rip a 36 m trench across your line of sight.'],
+    ['cross','Crossfire',5,1,'Four bombing runs converge on your target and tear open a cross-shaped breach.'],
+    ['bore','Bore',7,1,'Punch a shaft from the marked floor down to the lava pit. Six blasts widen the bottom.'],
+    ['caldera','Caldera',9,1,'A spiral of eruptions tears up a 30 m circle before the center collapses.'],
     ['pulse','Pulse',4,2,'Recover up to 60 health instantly.'],
     ['armor','Armor',5,3,'Absorb 50 points of damage.'],
     ['strike','Airstrike',6,1,'Aim down a lane. A bombing run tears a path through enemies, walls and floors.'],
@@ -9028,7 +9195,7 @@ const DDCareer = window.DDCareer = (() => {
     ['drive','Overdrive',9,1,'Restore health and boost your combat speed for 15 seconds.'],
     ['nova','Nova',10,10,'Aim at a structure. A central detonation triggers a ring of secondary blasts.']
   ].map(([id,name,at,level,desc])=>Object.freeze({id,name,at,level,desc}));
-  const basic=['recon','strike','drive'], find=id=>catalog.find(x=>x.id===id);
+  const basic=['recon','fault','bore'], find=id=>catalog.find(x=>x.id===id);
   const clean=v=>typeof v==='string'?v.trim().replace(/\s+/g,' '):'';
   const valid=n=>/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,15}$/.test(n);
   const key=n=>'dd_career_v1:'+n.toLowerCase(), profile=n=>n?'dd_kit_v1:'+n.toLowerCase():'dd_profile';
@@ -9144,6 +9311,10 @@ function ddMark(shapes) {
 }
 
 const DD_STREAK_MARKS = {
+  fault: '<path d="M2 10H21L11 18L18 22L5 32H2ZM38 10V32H13L26 21L19 17L29 10Z"/><path d="M4 3L9 7H4ZM32 7L36 2L38 6ZM22 35H31L27 39Z"/>',
+  cross: '<path d="M3 0L12 9L15 6V15H6L9 12L0 3ZM37 0L40 3L31 12L34 15H25V6L28 9ZM0 37L9 28L6 25H15V34L12 31L3 40ZM37 40L28 31L25 34V25H34L31 28L40 37Z"/><circle cx="20" cy="20" r="5"/>',
+  bore: '<path d="M16 1H24V23H29L20 36L11 23H16ZM2 7H12V11H2ZM28 7H38V11H28ZM2 17H12V21H2ZM28 17H38V21H28ZM2 27H9L12 31H2ZM31 27H38V31H28Z"/><ellipse cx="20" cy="36" rx="15" ry="2" fill="none" stroke="currentColor" stroke-width="2"/>',
+  caldera: '<path fill="none" stroke="currentColor" stroke-width="3.5" d="M19 20C24 14 29 23 22 27S7 25 9 16S25 3 32 12S35 34 21 36S-2 25 4 11"/><path d="M1 15L6 4L13 14L6 11Z"/>',
   recon: '<path fill="none" stroke="currentColor" stroke-width="3" d="M35.5 14A16.5 16.5 0 1 1 26 4.5M29 18A9.25 9.25 0 1 1 22 11"/>' +
     '<path d="M18 18 37 3 22 22Z"/><circle cx="20" cy="20" r="3.5"/><circle cx="11" cy="13" r="3"/><circle cx="26" cy="29" r="3"/>',
   strike: '<g transform="rotate(38 20 20)"><path fill-rule="evenodd" d="M20 0Q23 4 23 10V14L37 23V27L23 23 22.5 29 28 33V36L20 34 12 36V33L17.5 29 17 23 3 27V23L17 14V10Q17 4 20 0ZM20 8 18.5 14H21.5Z"/>' +
@@ -9289,6 +9460,15 @@ profLoad(); applyLook(P, prof.wear);
 
 // Personal raid rewards. Snapshot the selected three at deployment so all input modes share the same slots.
 const sHave = [0, 0, 0], strikes = [], shockRings = [];
+// All four patterns are available to a fresh profile. Terrain and damage
+// radii are separate so dozens of knockouts don't require giant voxel scans.
+const DEMOLITION = {
+  fault:   {name:'Faultline',color:[100,219,255],cut:4.0,range:8, cue:'creak'},
+  cross:   {name:'Crossfire',color:[255,185,72],cut:4.3,range:9, cue:'jet'},
+  bore:    {name:'Bore',color:[147,165,255],cut:4.1,range:10,cue:'rail'},
+  caldera: {name:'Caldera',color:[255,92,37],cut:4.7,range:11,cue:'collapse'}
+};
+let nextDemolition=0;
 function equippedStreaks() {
   const career = window.DDCareer;
   return career.kit().map(id => career.catalog.find(s => s.id === id));
@@ -9299,6 +9479,7 @@ function resetStreaks() {
   sPts = streakUses = 0;
   sHave.fill(0);
   strikes.length = shockRings.length = 0;
+  nextDemolition=0;
   P.od = P.recon = P.supply = P.shield = P.sentry = P.sentryCD = 0;
 }
 function earnStreak() {
@@ -9335,6 +9516,7 @@ function useStreak(i) {
     case 'armor': P.shield = 50; break;
     case 'sentry': P.sentry = 15; P.sentryCD = 0; break;
     case 'shock': shockwave(); break;
+    case 'fault': case 'cross': case 'bore': case 'caldera':
     case 'strike': case 'nova': orderStrike(s.id); break;
   }
 }
@@ -9382,6 +9564,13 @@ function orderStrike(id) {
 }
 function planStrike(id, tx, ty, tz, hx, hz, src) {
   if (CoopHits.active() && src) CoopHits.order(src, id, tx, ty, tz, hx, hz);
+  if (DEMOLITION[id]) {
+    // The calling guest also waits for acceptance. Everyone sees one
+    // warning pattern anchored to the same floor, including after a collapse.
+    if (CoopHits.guest() && src) { feed('Target sent'); return; }
+    planDemolition(id, tx, ty, tz, hx, hz, src);
+    return;
+  }
   if (id === 'nova') {
     big('Nova incoming'); sfx('rail');
     queueStrike('nova', tx, ty, tz, 1.15, src);
@@ -9401,6 +9590,63 @@ function planStrike(id, tx, ty, tz, hx, hz, src) {
     }
   }
 }
+function planDemolition(id, tx, ty, tz, hx, hz, src) {
+  const spec=DEMOLITION[id], deck=layerOf(ty);
+  big(spec.name+' inbound');
+  sfxAt(spec.cue,tx,deck*LAYH+1,tz,1);
+  // Keep the complete pattern inside the arena. Use the nominal deck plane
+  // rather than the top of a tree, a roof or the far side of a new hole.
+  const edge=HALF-2;
+  const mx=id==='fault'?18*Math.abs(hz):id==='caldera'?11:id==='cross'?10:6;
+  const mz=id==='fault'?18*Math.abs(hx):id==='caldera'?11:id==='cross'?10:6;
+  const cx=clamp(tx,mx-edge,edge-mx),cz=clamp(tz,mz-edge,edge-mz);
+  function mark(u,v,t,core=false,L=deck) {
+    strikes.push({kind:id,x:cx+hx*u-hz*v,y:L*LAYH+.15,z:cz+hz*u+hx*v,t,src,core});
+  }
+  if(id==='fault'){
+    // Transverse seismic line, propagated from the left side to the right.
+    for(let i=0;i<9;i++)mark(0,(i-4)*4.5,.8+i*.14,i===4);
+  }else if(id==='cross'){
+    for(let i=0;i<8;i++){
+      const q=i<4?10:5,d=(i%2?-1:1)*q;
+      mark((i&2)?0:d,(i&2)?d:0,.82+i*.12);
+    }
+    mark(0,0,1.9,true);
+  }else if(id==='bore'){
+    let t=.95;
+    for(let L=deck;L>=0;L--,t+=.36)mark(0,0,t,true,L);
+    for(let i=0;i<6;i++)mark(6*Math.cos(i*TAU/6),6*Math.sin(i*TAU/6),t+i*.13,false,0);
+  }else{
+    for(let i=0;i<12;i++){
+      const a=i*TAU/8,r=11-i*.56;
+      mark(r*Math.cos(a),r*Math.sin(a),.92+i*.14);
+    }
+    mark(0,0,2.78,true);
+  }
+}
+function demolitionFx(id,x,y,z,core) {
+  const spec=DEMOLITION[id], [r,g,b]=spec.color;
+  if(CoopHits.guest()){
+    const i=strikes.findIndex(s=>s.kind===id && Math.abs(s.y-y)<.01 && Math.abs(s.x-x)+Math.abs(s.z-z)<.01);
+    if(i>=0)strikes.splice(i,1);
+  }
+  const hot=id==='caldera', shaft=id==='bore';
+  const height=shaft?LAYH+3:core?13:6;
+  beam(x,y+height,z,x,y-.5,z,r,g,b,core?2.5:.88,shaft?.47:.28);
+  lightFlash(x,y+2,z,core?28:15,r*.012,g*.012,b*.012,core?.45:.24);
+  shockRings.push({x,y,z,radius:core?18:spec.range,age:0,color:spec.color});
+  if(core){
+    sfxAt('thud',x,y,z,.88);
+    if(hot)fireball(x,y+3,z,4.8);
+  }
+  // A crown of hot fragments is independent of the actual collapsed cells.
+  const n=Math.round((core?24:10)*pBudget);
+  for(let i=0;i<n;i++){
+    const a=TAU*i/n, speed=fxr(4,core?14:9);
+    part(x,y+.5,z,Math.cos(a)*speed,fxr(5,hot?18:11),Math.sin(a)*speed,fxr(.45,.92),
+      core?.48:.23,.04,r,g,b,245,2,1,17,.6);
+  }
+}
 function shockwave(src = P, center = src) {
   const { x, y, z } = center;
   if (CoopHits.active() && src) CoopHits.order(src, 'shock', x, y, z, 0, 0);
@@ -9416,10 +9662,20 @@ function shockwave(src = P, center = src) {
 function detonateStrike(s) {
   const { x, y, z, kind, src = P } = s;
   const nova = kind === 'nova', run = kind === 'strike', shock = kind === 'shock';
+  const demo = DEMOLITION[kind];
   // Shrink the crater under the operator, even if they ran into a marked target.
-  let safe = Math.max(0, (Math.hypot(P.x - x, P.z - z) - 1.6) * .55);
-  if (CoopHits.host()) for (const p of TowerNet.peers.values()) if (p.alive)
-    safe = Math.min(safe, Math.max(0, (Math.hypot(p.x - x, p.z - z) - 1.6) * .55));
+  const footing = p => !p.alive || Math.abs(p.y-y)>12 ? Infinity :
+    Math.max(0,(Math.hypot(p.x-x,p.z-z)-(demo?2:1.6))*.55);
+  let safe=footing(P);
+  if (CoopHits.host()) for (const p of TowerNet.peers.values()) safe = Math.min(safe,footing(p));
+  if (demo) {
+    if (CoopHits.guest()) return;
+    const crater=Math.min(safe,s.core?6.3:demo.cut);
+    explode(x,y,z,crater,s.core?15:demo.range,s.core?490:265,src,'streak');
+    demolitionFx(kind,x,y,z,s.core);
+    if(CoopHits.host())CoopHits.burst(kind,x,y,z,s.core);
+    return;
+  }
   if (shock) {
     if (safe > .4 && carve(x, y, z, Math.min(1.85, safe), 1, src)) {
       carveFx(0, 1, 0, 16, 2.1);
@@ -9467,16 +9723,39 @@ function stepStreaks(dt) {
 function stepBarrage(dt) {
   for (let i = shockRings.length - 1; i >= 0; i--) if ((shockRings[i].age += dt) > .6) shockRings.splice(i, 1);
   // Limit expensive terrain edits to one detonation per simulation frame.
+  nextDemolition=Math.max(0,nextDemolition-dt);
   let next = -1;
-  for (let i = 0; i < strikes.length; i++) {
+  for (let i = strikes.length-1; i >= 0; i--) {
     const s = strikes[i]; s.t -= dt;
+    if (DEMOLITION[s.kind]) {
+      // Guests only draw markers. The reliable host burst retires each one.
+      if (CoopHits.guest()) {
+        if(s.t < -18){ strikes.splice(i,1); if(next>i)next--; }
+        continue;
+      }
+      if(nextDemolition>0)continue;
+    }
     if (s.t <= 0 && (next < 0 || s.t < strikes[next].t)) next = i;
   }
-  if (next >= 0) detonateStrike(strikes.splice(next, 1)[0]);
+  if (next >= 0) {
+    const hit=strikes.splice(next,1)[0];
+    if(DEMOLITION[hit.kind])nextDemolition=.072;
+    detonateStrike(hit);
+  }
 }
 function drawStreaks() {
+  let warnings=0;
   for (const s of strikes) if (s.kind !== 'shock') {
     const { x, y, z, t } = s, core = s.kind === 'nova';
+    const demo=DEMOLITION[s.kind];
+    if(demo){
+      if(Math.abs(y-cam.y)>24||t<-.45||(!s.core&&t>1.4)||warnings>=14)continue;
+      warnings++;
+      const [r,g,b]=demo.color, k=clamp(t/.5,0,1);
+      zones.push(x,y-.1,z,(s.core?5:3)*(.75+.25*k),1.9,r/255,g/255,b/255,.32,1,.7);
+      if(t<.5)spr(SB_TRC,x,y+k*16,z,s.core?1.3:.5,x,y+k*16+8,z,.8,r,g,b,255);
+      continue;
+    }
     if (s.kind !== 'eruption' || t < .4)
       zones.push(x, y - .35, z, core ? 6 : 1.4, 30, 1, .29, .08, .32, 1, .8);
     if (t <= .4) {
@@ -9486,6 +9765,10 @@ function drawStreaks() {
   }
   for (const r of shockRings) {
     const k = r.age / .6;
+    if(r.color){
+      zones.push(r.x,r.y,r.z,.25+r.radius*(2*k-k*k),1.8,r.color[0]/255,r.color[1]/255,r.color[2]/255,.6*(1-k),0,.8);
+      continue;
+    }
     zones.push(r.x, r.y - .4, r.z, .2 + r.radius * (2 * k - k * k), 2.4,
       r.blue ? .25 : 1, r.blue ? .88 : .58, r.blue ? 1 : .15, .7 * (1 - k), 0, .95);
   }
@@ -9734,17 +10017,34 @@ function onDefeat(a, src, head) {
 }
 // a building gave way, or a falling slab just landed
 function onCollapse(b, mx, my, mz) { if (mode === 'play' && Math.hypot(mx - P.x, mz - P.z) < 70 && Math.abs(my - P.y) < 30) feed('A structure is coming down'); }
-function onCrumble(x0, z0, x1, z1, by, n) {
+function onCrumble(x0, z0, x1, z1, by, n, body) {
   if (n < 60) return;
-  // whoever was standing where it came down (not people a deck below it)
-  if(!TowerNet.active||TowerNet.host)for (const a of actors) if (a.x > x0 && a.x < x1 && a.z > z0 && a.z < z1 && a.y > by - 2.5) {
-    if (a.alive && a.y < by + .4) { a.hp = 0; defeat(a, rr(-1, 1), 0, rr(-1, 1), 1, mode === 'play' && !TowerNet.active ? P : null, false); }
-    if (!boxFree(a.x, a.y, a.z, a.hw, a.h)) unstick(a);
+  // Check the actual underside. A doorway or courtyard inside a falling
+  // building's rectangle should stay safe. One hit per body, not per cell.
+  function touches(a) {
+    const x = (a.x-x0)*IVS, z = (a.z-z0)*IVS, hw = a.hw*IVS;
+    for (let i=Math.max(0,Math.floor(x-hw));i<body.sx && i<x+hw;i++)
+      for (let j=Math.max(0,Math.floor(z-hw));j<body.sz && j<z+hw;j++) {
+        const foot = body.bot[i*body.sz+j];
+        if (foot<0) continue;
+        const bottom = by + foot*VS;
+        if (a.y < bottom+.4 && a.y+a.h > bottom-.05) return true;
+      }
+    return false;
   }
-  if (P.x > x0 && P.x < x1 && P.z > z0 && P.z < z1 && P.y > by - 2.5) {
-    if (P.alive && mode === 'play' && P.y < by + .4) hurtPlayer(70, P.x, P.y + 3, P.z);
-    if (!boxFree(P.x, P.y, P.z, P.hw, P.h)) unstick(P);
+  function impact(a) {
+    if (a.x+a.hw<=x0 || a.x-a.hw>=x1 || a.z+a.hw<=z0 || a.z-a.hw>=z1 || a.y+a.h<by-.05) return;
+    if (a.alive && touches(a)) {
+      if (a===P) hurtPlayer(70,P.x,P.y+3,P.z);
+      else if (!a.fin) {
+        a.hp=0;
+        defeat(a,rr(-1,1),0,rr(-1,1),1,mode==='play'&&!TowerNet.active?P:null,false);
+      }
+    }
+    if (!boxFree(a.x,a.y,a.z,a.hw,a.h)) unstick(a);
   }
+  if (!TowerNet.active || TowerNet.host) for (const a of actors) impact(a);
+  impact(P);
 }
 function takeGun(p) {
   if(CoopLoot.interact(p,'equip'))return;
@@ -11046,7 +11346,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
         if(!o)caches.push(c);
       }else if(isGun(k)){
         const p=o||{id:k,d:WD[k]};
-        Object.assign(p,pos,{yaw:a/100,mag:m,res:r,rest:!!rest,t:Math.max(p.t||0,t/100),
+        Object.assign(p,pos,{yaw:a/100,mag:m,res:r,rest:!!rest,netRest:!!rest,t:Math.max(p.t||0,t/100),
           vx:0,vz:0,spin:0,tum:roll/100,manual:!!manual,fixed:!!fixed});
         if(!o)pickups.push(p);
       }
@@ -11209,7 +11509,22 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
   }
   function step(dt){
     if(!getNet()?.active)return;
-    if(getNet().host&&!P.alive)caseStep(dt);
+    if(getNet().host){
+      if(!P.alive)caseStep(dt);
+      // A landing slab queues another support check after adding rubble.
+      // Lift objects it covered onto that new surface before sending stock.
+      if(structQ.length){
+        for(const c of caches)if(solidAt(c.x,c.y,c.z)){
+          c.y=surfY(c.x,c.z,c.y);c.vy=0;
+        }
+        for(const p of pickups)if(p.rest&&solidAt(p.x,p.y,p.z))
+          p.y=surfY(p.x,p.z,p.y)+.05;
+      }
+    }else{
+      // A replayed cut wakes nearby gear even on intact columns. Guests
+      // never run pickup physics, and an unchanged host row sends no delta.
+      for(const p of pickups)if(p.netRest&&!p.rest&&solidAt(p.x,p.y-.08,p.z))p.rest=true;
+    }
     kit();
     for(const [id,t] of denied)if(t<=dt)denied.delete(id);else denied.set(id,t-dt);
   }
@@ -11530,7 +11845,7 @@ function dragScroll(el) {
 // parsed as markup. Menu redraws never grant XP.
 const ddBrief='Descend five layers solo or with your squad. Search cases and watch for lime dots on radar. Dodge the lava zombies when they flare. Hold a green exit in the Slag Pit for 4 seconds.';
 const ddModes={solo:'Solo',coop:'Co-op',teams:'2 vs 2',pvp:'PvP',practice:'Practice'};
-let ddFocus='strike',ddSlot=1,ddMessage='';
+let ddFocus='fault',ddSlot=1,ddMessage='';
 function ddArt(kind,cls){
   const art=mk('span',cls);
   art.innerHTML=typeof kind==='number'?ddRank(kind):ddIcon(kind);
@@ -11607,8 +11922,8 @@ function renderStreaks(){
   const el=$('pn-streak'),s=DDCareer.stats(),kit=DDCareer.kit();
   el.textContent='';
   const heading=mk('div','dd-pair dd-section');
-  heading.append(mk('h2','','Killstreaks'),mk('span','dd-eyebrow',DDCareer.catalog.filter(c=>c.level<=s.level).length+' / 9 UNLOCKED'));
-  const desc=mk('p','dd-copy','Select a slot, then choose a reward below. Your three streaks are sorted by kills.');
+  heading.append(mk('h2','','Killstreaks'),mk('span','dd-eyebrow',DDCareer.catalog.filter(c=>c.level<=s.level).length+' / '+DDCareer.catalog.length+' UNLOCKED'));
+  const desc=mk('p','dd-copy','All four demolition streaks are unlocked from level 1. Select a slot, choose a reward and earn the kills shown in a raid.');
   el.append(heading,desc);
   const bar=mk('div','dd-slots');
   kit.forEach((id,i)=>{
@@ -11639,13 +11954,15 @@ function renderStreaks(){
   }
   detail.append(info,action);el.append(detail);
   const status=mk('div','dd-line',ddMessage||'F  /  G  /  H    ·    Tap a charged streak to use it.');status.setAttribute('role','status');el.append(status);
-  const grid=mk('div','dd-grid');
+  const grid=mk('div','dd-grid'),breakers=mk('div','dd-grid');
+  breakers.style.gridTemplateColumns='repeat(2,minmax(0,1fr))';
+  // Group unlocked demolition options together without rearranging saved slots.
   for(const x of DDCareer.catalog){
     const has=kit.includes(x.id),lock=x.level>s.level;
     const b=mk('button','dd-tile'+(lock?' locked':'')+(has?' owned':''));
     b.id='dd-reward-'+x.id;
     b.title=x.desc;b.setAttribute('aria-pressed',String(ddFocus===x.id));
-    const tag=mk('span','dd-tag',lock?'LV '+x.level:has?'✓  '+'FGH'[kit.indexOf(x.id)]:'OPEN');
+    const tag=mk('span','dd-tag',lock?'LV '+x.level:has?'✓  '+'FGH'[kit.indexOf(x.id)]:DEMOLITION[x.id]?'UNLOCKED':'OPEN');
     const cost=mk('span','dd-cost',String(x.at));cost.title=x.at+' kills required';
     b.append(cost,tag,ddArt(x.id,'dd-icon'),mk('b','',x.name));
     b.setAttribute('aria-label',x.name+', '+x.at+' kills, '+(lock?'unlocks at level '+x.level:has?'equipped':'available'));
@@ -11656,9 +11973,10 @@ function renderStreaks(){
       const d=$('dd-equip'),pn=$('panel');
       if(d.getBoundingClientRect().top<pn.getBoundingClientRect().top)pn.scrollTop=0;
     };
-    grid.append(b);
+    (DEMOLITION[x.id]?breakers:grid).append(b);
   }
-  el.append(grid,mk('p','dd-copy','One charge per slot. The count starts over when you earn the highest streak. Unused charges last until the raid ends.'));
+  el.append(mk('h3','sec','Demolition'),breakers,mk('h3','sec','Other rewards'),grid,
+    mk('p','dd-copy','One charge per slot. The count starts over when you earn the highest streak. Unused charges last until the raid ends.'));
   const path=mk('div','dd-path');path.append(mk('h3','sec','Rank progression'));
   for(let tier=0;tier<6;tier++){
     const l=tier*5+1,a=mk('div','dd-rankrow'+(s.level>=l?' earned':''));
@@ -11694,7 +12012,7 @@ const TowerNet=window.DDTower=(()=>{
   // movement and damage until there is a new authoritative tick.
   function stalled(){
     if(!running())return false;
-    if(N.host)return document.hidden&&!room.localTabs?.()&&!room.training;
+    if(N.host)return document.hidden&&!room.localTabs?.()&&!room.training&&!SquadCheck.enabled;
     const seconds=Math.max(sinceState,(performance.now()-stateAt)/1000);
     if(seconds>=8){room.leave('Lost the tower host. Your starting kit was returned.');return true}
     if(seconds>=2)setWaiting(true);
@@ -11760,7 +12078,7 @@ const TowerNet=window.DDTower=(()=>{
     }
     timeout=setTimeout(()=>{if(N.active&&!live&&!done)room.leave('Loading timed out. Reopen the room and try again.')},90000);
   }
-  function signature(){return [seed,NLAY,buildings.length,gunSpots.length,worldStamp,...mapInfo.th].join('.')}
+  function signature(){return [seed,NLAY,buildings.length,gunSpots.length,worldStamp,...mapInfo.th].join('.')+(SquadCheck.enabled?'.check':'')}
   function loadout(){return wearKeys.map(k=>prof.wear[k]??null)}
   function dress(id,wear){
     const a=peers.get(id);if(!a||!Array.isArray(wear))return;
@@ -11785,6 +12103,7 @@ const TowerNet=window.DDTower=(()=>{
     if(!loaded||live||done||!N.host)return;
     $('coopStatus').textContent='Ready  '+readyList.size+' / '+room.players.length;
     if(!room.players.every(p=>readyList.has(p.id)))return;
+    if(SquadCheck.enabled&&room.players.length!==2){room.leave('The tower check needs two guest tabs.');return}
     if([...readyList.values()].some(v=>v[0]!==signature())){room.leave('Tower mismatch. Refresh the game on every device.');return}
     const looks=[...readyList].map(([i,d])=>[i,d[1]]);
     send('begin',looks);begin(looks);
@@ -11794,6 +12113,7 @@ const TowerNet=window.DDTower=(()=>{
     for(const row of looks)if(Array.isArray(row))dress(row[0],row[1]);
     clearTimeout(timeout);stateAt=performance.now();live=true;$('coopLoad').hidden=true;$('coopTags').hidden=false;
     ui.hide();stage.inert=false;startRaid();last=performance.now();
+    if(SquadCheck.enabled)SquadCheck.begin(broadcast,()=>send('move',pose()));
     if(N.host)broadcast(true);else send('move',pose());
     if(peers.size)toast('Cyan marks your squad. Reach a green exit together and hold for 4 seconds.',6);
   }
@@ -11930,6 +12250,7 @@ const TowerNet=window.DDTower=(()=>{
       if(stalled())return;
       if(inExit(P)&&exitT===0&&T-drop.msgT>3){drop.msgT=T;toast('Waiting for the squad at the exits',2)}
     }
+    if(SquadCheck.enabled)SquadCheck.step(dt);
   }
   function receive(id,p){
     if(!N.active||!p||p.k!=='tower'||typeof p.t!=='string'||!peers.has(id)||(!N.host&&id!==0))return;
@@ -11944,6 +12265,7 @@ const TowerNet=window.DDTower=(()=>{
       if(!N.host&&t==='begin')begin(v);
       return;
     }
+    if(t==='check'&&SquadCheck.enabled)return SquadCheck.receive(v);
     if(t.startsWith('loot-'))return CoopLoot.receive(id,t,v);
     if(t.startsWith('hit-'))return CoopHits.receive(id,t,v);
     if(N.host){
@@ -11976,6 +12298,7 @@ const TowerNet=window.DDTower=(()=>{
       send('finish',winners);
       if(receipts.size)setTimeout(()=>{if(done&&N.active&&!pendingResult())ui.sync?.()},3050);
     }
+    if(SquadCheck.enabled)SquadCheck.finish(winners);
     done=N.settling=true;live=false;
     $('pquit').hidden=$('pack-pause').hidden=false;
     // An injury received after the last confirmed exit cannot reverse the host verdict.
@@ -12004,6 +12327,7 @@ const TowerNet=window.DDTower=(()=>{
       $('mt').className='';$('mt').textContent='Raid interrupted';$('ms').textContent=profNote;
     }else if(running())finish([],true);
     clearTimeout(timeout);if(bg!=null)clearInterval(bg);bg=null;
+    if(SquadCheck.enabled)SquadCheck.stop();
     blurInput();N.active=N.host=false;N.id=-1;live=loaded=done=waiting=N.floorOpen=false;receipts.clear();
     for(const a of peers.values())a.tag.remove();
     peers.clear();readyList.clear();confirm=watching=null;
@@ -12039,6 +12363,144 @@ const TowerNet=window.DDTower=(()=>{
     }
   }
   return Object.assign(N,{running,clock,covered,busy,stalled,pendingResult,send,to,hurt,spawn,options,neutral,blurInput,start,ready,before,after,receive,down,drop:dropPeer,stop,draw,spectate});
+})();
+
+// Two disposable guest runners only. There is no saved profile or host command
+// to turn a normal room into a test. Each checkpoint uses the ordered channel
+// immediately after a real state + stock broadcast, before the next game tick.
+const SquadCheck=(()=>{
+  const enabled=temporaryRunner&&/[?&]check=tower(?:&|$)/.test(location.search);
+  let panel,broadcast,sendPose,rows,deck,age,phase,chest,key,amount,total,foe,pre,local;
+  const say=(...args)=>TowerNet.send('check',args);
+  function show(msg){
+    panel.textContent=['SQUAD CHECK    '+(TowerNet.host?'HOST':'GUEST')+'  /  TEMPORARY',...rows,msg].join('\n');
+  }
+  function set(p,msg){phase=p;age=0;show(msg)}
+  function fail(why){
+    if(phase==='fail')return;
+    set('fail','FAIL  '+(NLAY-deck)+'  '+why);say('fail',why);
+  }
+  function begin(snapshot,move){
+    stop();broadcast=snapshot;sendPose=move;rows=[];deck=NLAY-1;
+    panel=document.createElement('pre');panel.id='tower-result';
+    panel.style.cssText='position:fixed;bottom:12%;left:2%;max-width:95%;background:#0b1519ef;color:#abffda;padding:12px;z-index:2147483647;font:600 clamp(10px,1.4vw,15px)/1.5 monospace;pointer-events:none;white-space:pre-wrap';
+    document.body.appendChild(panel);
+    drop.t=0;drop.open=true;openLobby();
+    set('ready','Checking two runners');
+  }
+  const cm=x=>Math.round(x*100);
+  function terrain(){
+    const words=new Uint32Array(vox.buffer),imul=Math.imul;
+    let h=2166136261;
+    for(let i=0;i<words.length;i++)h=imul(h^(words[i]&0x1f1f1f1f),16777619);
+    return (h>>>0).toString(16).padStart(8,'0');
+  }
+  function digest(data){
+    let h=2166136261;
+    for(const s of JSON.stringify(data))h=Math.imul(h^s.charCodeAt(0),16777619);
+    return h>>>0;
+  }
+  function sample(){
+    const enemies=[],stock=[];
+    for(const a of actors)if(a.kind===K_ZOM&&a.alive&&!a.gone){
+      const p=a.netPose||a;
+      enemies.push([a.netEnemy,a.zTier,+!!a.lavaZombie,Math.ceil(a.hp),cm(p.x),cm(p.y),cm(p.z)]);
+    }
+    for(const c of caches)stock.push([c.lootId,cm(c.x),cm(c.y),cm(c.z),c.kind,+c.open,c.items.map(o=>[o.lootId,o.item||o.id,o.amount,o.mag,o.res])]);
+    for(const p of pickups)stock.push([p.lootId,cm(p.x),cm(p.y),cm(p.z),p.id,p.mag,p.res]);
+    const order=(a,b)=>a[0]-b[0];
+    const killed=!actors.some(a=>a.netEnemy===foe&&a.alive);
+    const claimed=caches.some(c=>c.lootId===chest&&c.open&&!c.items.some(o=>o.lootId===key));
+    return [digest(enemies.sort(order)),digest(stock.sort(order)),terrain(),+killed,+claimed];
+  }
+  function place(x,y,z){
+    Object.assign(P,{x,y:y+.035,z,vx:0,vy:0,vz:0,left:true,leftT:P.raidT,safe:false,hot:true,onG:true});
+    actorPoints(P);if(!TowerNet.host)sendPose();
+  }
+  function enter(c,o,id){
+    chest=c.lootId;key=o.lootId;amount=o.amount;foe=id;
+    place(c.x,c.y,c.z);
+    set('claim','Deck '+(NLAY-deck)+'   Opening chest '+chest);
+    if(!TowerNet.host){
+      total=P.loot+amount;
+      CoopLoot.kit();CoopLoot.open(c);
+      if(!bagTake(o,c.items))fail('claim rejected');
+    }
+  }
+  function select(){
+    broadcast(true);
+    const z=actors.find(a=>a.kind===K_ZOM&&a.alive&&a.zTier===NLAY-1-deck&&layerOf(a.y)===deck&&(deck||a.lavaZombie));
+    const distance=c=>Math.min(...actors.filter(a=>a.alive&&layerOf(a.y)===deck).map(a=>Math.hypot(c.x-a.x,c.z-a.z)));
+    const c=caches.filter(c=>layerOf(c.y)===deck&&!c.open&&c.items.some(o=>o.item==='cash')&&
+      boxFree(c.x,c.y+.04,c.z,.29,1.8)&&c.y>LAVA_Y&&Math.hypot(c.x,c.z)<49).sort((a,b)=>distance(b)-distance(a))[0];
+    if(!c||!z)return fail(c?'missing zombie':'missing chest');
+    const o=c.items.find(o=>o.item==='cash');
+    pre=terrain();say('enter',deck,c.lootId,o.lootId,z.netEnemy);
+    enter(c,o,z.netEnemy);
+  }
+  function strike(){
+    const a=CoopFoes.lookup(foe);
+    if(!a?.alive)return fail('missing target');
+    hitActor(a,150,1,0,0,-1,a.x,a.y+1,a.z,P,WD.ar);
+    // Detonate off the runners' route, on a different piece of real deck each time.
+    const y=deck*LAYH;
+    for(const x of [22,-22,0,11,-11])for(const z of [22,-22,0,11,-11]){
+      const h=surfY(x,z,y+.4);
+      if(Math.hypot(P.x-x,P.z-z)<20||Math.abs(h-y)>2.5||h<LAVA_Y+.2)continue;
+      if(deck===NLAY-1)planStrike('fault',x,y+.15,z,1,0,P);
+      else explode(x,h-.15,z,3,6,35,P,'breach');
+      return set('strike','Deck '+(NLAY-deck)+'   Testing breach');
+    }
+    fail('no breach site');
+  }
+  function advance(hash){
+    rows.push((NLAY-deck)+(deck?'  zombie':'  lava  ')+'   $'+amount+'   terrain '+hash+'   OK');
+    if(--deck>=0)return set('ready','Descending');
+    const [x,z]=EXITS[0];
+    place(x,surfY(x,z,3),z);set('exit','Holding exit');
+  }
+  function step(dt){
+    age+=dt;
+    if(phase==='fail')return;
+    if(age>12)return fail('timeout '+phase);
+    if(TowerNet.host){
+      if(phase==='ready'&&age>.28)select();
+      else if(phase==='armed')strike();
+      else if(phase==='strike'&&age>(deck===NLAY-1?2.55:.78)){
+        broadcast(true);local=sample();
+        if(!local[3]||!local[4]||pre===local[2])return fail(!local[3]?'kill':!local[4]?'loot':'no breach');
+        set('compare','Comparing deck '+(NLAY-deck));say('sample',deck);
+      }
+    }else if(phase==='claim'&&P.loot===total){
+      set('wait','Chest confirmed');say('claimed',deck,key,amount);
+    }
+  }
+  function receive(v){
+    if(!Array.isArray(v)||phase==='fail')return;
+    const [op,d,b,k,id]=v;
+    if(op==='fail'){set('fail','FAIL  '+(NLAY-deck)+'  '+(typeof d==='string'?d.slice(0,60):'peer'));return}
+    if(d!==deck||deck<0)return;
+    if(TowerNet.host){
+      if(phase==='claim'&&op==='claimed'&&b===key&&k===amount)set('armed','Chest confirmed');
+      if(phase==='compare'&&op==='result'&&Array.isArray(b)){
+        const i=local.findIndex((n,j)=>n!==b[j]);
+        if(i>=0)return fail(['zombie positions / health','loot manifest','terrain','kill','chest'][i]+' '+local[i]+' / '+(typeof b[i]==='string'||typeof b[i]==='number'?String(b[i]).slice(0,10):'?'));
+        say('ok',deck,local[2]);advance(local[2]);
+      }
+    }else if(phase==='ready'&&op==='enter'){
+      const c=caches.find(c=>c.lootId===b&&layerOf(c.y)===d);
+      const o=c?.items.find(o=>o.lootId===k&&o.item==='cash');
+      if(!o||!CoopFoes.lookup(id)?.alive)return fail('missing chest or enemy');
+      enter(c,o,id);
+    }else if(phase==='wait'&&op==='sample'){
+      local=sample();set('compare','Comparing deck '+(NLAY-deck));say('result',deck,local);
+    }else if(phase==='compare'&&op==='ok'&&b===local[2])advance(b);
+  }
+  function finish(ids){
+    if(panel&&phase!=='fail')show((rows.length===NLAY&&ids.length===2?'PASS':'FAIL')+'   '+ids.length+'/2 extracted');
+  }
+  function stop(){panel?.remove();panel=null}
+  return {enabled,begin,step,receive,finish,stop};
 })();
 
 // ===== start-up, and the hooks the test scripts use =====
@@ -12574,7 +13036,7 @@ window.ddFallback = function ddFallback(w,root,id) {
 "use strict";
 // A guest proposes only an equipped kit. The host owns thresholds, charges,
 // targeting, durations, damage and the outcome of the match.
-const starter=['recon','strike','drive'];
+const starter=window.DDCareer?.catalog?.some(s=>s.id==='bore')?['recon','fault','bore']:['recon','strike','drive'];
 const catalog=window.DDCareer?.catalog||[
   {id:'recon',name:'Recon',at:3,level:1},
   {id:'strike',name:'Airstrike',at:6,level:1},
@@ -12597,6 +13059,11 @@ const callsign=()=>window.DDCareer?.name()||'';
 // Same-origin tabs can communicate without opening a WebRTC connection.
 const ROOM=(()=>{
   let pending,active;
+  // Share a rendezvous address with older builds so a version mismatch can
+  // be reported before an incompatible guest is allowed into the raid.
+  const protocol=3, versionError='Game versions differ. Refresh both games and rejoin the room.';
+  const onlineOnly=/(?:^|[?&])online=1(?:&|$)/.test(window.location?.search||'');
+  const noLink='Could not open a direct game connection. Retry on another network or ask a different player to host.';
   const R={phase:'idle',training:false,host:false,id:-1,code:'',mode:'coop',players:[],seed:0,online:false,status:'',error:'',
     localTabs:()=>!!active?.tabsOnly?.(),
     practice:name=>{if(active)return false;
@@ -12627,7 +13094,8 @@ const ROOM=(()=>{
     if(active)return false;
     if(!/^[A-Z2-9]{8}$/.test(code)){update('','Enter the 8-character room code.');return false}
     const me=host?'H':random()+random(),addr='dd-medin-v2-'+code,links=new Map(),born=Date.now();
-    let bc,peer,epoch=0,retries=0,nextTry=0,notified=false;
+    let bc,peer,epoch=0,retries=0,nextTry=0,signaled=false,notified=false;
+    const hello=['h',nick(name,-1),protocol];
     const live=()=>active===session;
     function send(l,a){
       if(!live()||!l)return false;
@@ -12648,14 +13116,14 @@ const ROOM=(()=>{
       return sent
     }
     function roster(){
-      for(const l of links.values())if(l.id>0)send(l,['r',l.id,R.mode,R.players,epoch]);
+      for(const l of links.values())if(l.id>0)send(l,['r',l.id,R.mode,R.players,epoch,protocol]);
       update()
     }
     function drop(l){
       if(!live()||links.get(l.key)!==l)return;
       links.delete(l.key);
       if(host&&l.id>0){R.players=R.players.filter(p=>p.id!==l.id);roster();R.onDrop?.(l.id)}
-      else if(!host)leave('Lost connection to the host.')
+      else if(!host)leave(R.phase==='connecting'?noLink:'Lost connection to the host.')
     }
     function leave(reason=''){
       if(!live())return;
@@ -12678,9 +13146,13 @@ const ROOM=(()=>{
       if(!live()||!Array.isArray(a)||links.get(l.key)!==l)return;
       l.last=Date.now();
       const [t,b,c,d,f]=a;
-      if(t==='x'){if(host)drop(l);else leave(b==='full'?'Room full.':b==='busy'?'Raid already started.':'Host closed the room.');return}
+      if(t==='x'){if(host)drop(l);else leave(b==='version'?versionError:b==='full'?'Room full.':b==='busy'?'Raid already started.':'Host closed the room.');return}
       if(host&&l.id===-1){
         if(t!=='h')return;
+        if(c!==protocol){
+          send(l,['x','version']);drop(l);setTimeout(()=>l.c?.close(),300);
+          update(R.status,versionError);return
+        }
         const id=[1,2,3].find(i=>!R.players.some(p=>p.id===i));
         if(!id||R.phase!=='lobby'){
           send(l,['x',id?'busy':'full']);drop(l);setTimeout(()=>l.c?.close(),300);return
@@ -12688,6 +13160,7 @@ const ROOM=(()=>{
         l.id=id;R.players.push({id,name:nick(b,id)});roster();return
       }
       if(!host&&t==='r'&&Array.isArray(d)&&d.length<=4&&Number.isInteger(b)&&b>0&&b<4){
+        if(a[5]!==protocol){leave(versionError);return}
         if(!d.every(p=>p&&Number.isInteger(p.id)&&p.id>=0&&p.id<=3)||new Set(d.map(p=>p.id)).size!==d.length||!d.some(p=>p.id===b)||d[0]?.id!==0||!Number.isSafeInteger(f)||f<epoch)return;
         R.id=b;R.mode=mode(c);epoch=f;R.players=d.map(p=>({id:p.id,name:nick(p.name,p.id)}));
         if(R.phase==='connecting')R.phase='lobby';
@@ -12705,45 +13178,68 @@ const ROOM=(()=>{
     function bind(c){
       if(!live()||links.size>=8||links.has(c.peer)){c.close();return}
       const l=attach(c.peer,c);
-      c.on('open',()=>{if(!host)send(l,['h',nick(name,-1)])});
+      c.on('open',()=>{if(!host&&!send(l,hello))drop(l)});
       c.on('data',s=>{
-        if(typeof s!=='string'||s.length>4001||l.buf.length+s.length>131073){c.close();drop(l);return}
+        if(typeof s!=='string'||(s[0]!=='+'&&s[0]!=='=')||s.length>4001||l.buf.length+s.length>131073){c.close();drop(l);return}
         l.buf+=s.slice(1);if(s[0]==='+')return;
         let a;try{a=JSON.parse(l.buf)}catch{}l.buf='';receive(l,a)
       });
       c.on('close',()=>drop(l));c.on('error',()=>drop(l))
     }
-    function offline(){
+    function offline(reason='Cannot reach the room service. Check the network and retry.'){
       if(!live())return;
       R.online=false;
-      if(host&&(bc||R.players.length>1))update('Online connection unavailable. Local tabs still work.');
-      else if(R.phase==='connecting'||host)leave('Cannot connect online. Check the network and retry.')
+      if(host&&bc)update(reason+' Local tabs still work.');
+      else if(R.phase==='connecting'||host&&R.players.length<2)leave(reason)
+    }
+    function reconnectLater(){
+      if(!live()||peer.destroyed||nextTry)return;
+      nextTry=Date.now()+Math.min(30000,1000*2**Math.min(5,retries));
     }
     function online(){
       if(!live()||!host&&R.phase!=='connecting')return;
-      if(!host){bc?.close();bc=null;links.clear()}
+      if(!host){
+        // Cancel the tentative seat before negotiating a second one with
+        // a background host that may read the local hello after the deadline.
+        if(bc){send(links.get('H'),['x']);bc.close();bc=null}
+        links.clear()
+      }
       load().then(Peer=>{
         if(!live())return;
         peer=new Peer(host?addr:addr+'-'+me,{secure:true,debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]}});
         peer.on('open',()=>{
           if(!live())return;
-          retries=0;
-          if(host){R.phase=R.phase==='connecting'?'lobby':R.phase;R.online=true;update('Room open online')}
-          else if(!links.size)bind(peer.connect(addr,{reliable:true,serialization:'none'}))
+          retries=nextTry=0;signaled=true;
+          if(host){R.phase=R.phase==='connecting'?'lobby':R.phase;R.online=true;update(R.phase==='lobby'?'Room open online':'Raid in progress')}
+          else if(!links.size){
+            // PeerJS 1.5.5 calls its unencoded string serializer 'raw'.
+            // The room already frames its own JSON in ordered chunks.
+            try{
+              const connection=peer.connect(addr,{reliable:true,serialization:'raw'});
+              if(!connection)throw Error('room channel');
+              bind(connection)
+            }catch{if(live())leave('Game connection could not start. Refresh the game and retry.')}
+          }
         });
         peer.on('connection',c=>host?bind(c):c.close());
         peer.on('error',e=>{
           if(!live())return;
           if(e.type==='unavailable-id')return leave('Code unavailable. Create another room.');
-          if(peer.destroyed)offline();
-          else if(!host&&e.type==='peer-unavailable')leave('Room not found. Refresh both games, check the code and wait for the host to be online.')
+          if(e.type==='browser-incompatible')return offline('This browser cannot open online rooms. Try a current browser with WebRTC.');
+          if(!host&&R.phase==='connecting'){
+            if(e.type==='peer-unavailable')return leave('Room not found. Check the code and wait for the host to be online.');
+            if(e.type==='webrtc')return leave(noLink);
+          }
+          if(peer.destroyed)offline()
         });
         peer.on('disconnected',()=>{
-          if(!live()||!host)return;
-          R.online=false;update('Reconnecting room…');nextTry=Date.now()+2000
+          if(!live())return;
+          // Signaling can disconnect without breaking live data channels.
+          if(host){R.online=false;update('Reconnecting to the room service.')}
+          reconnectLater()
         });
-        peer.on('close',offline)
-      }).catch(offline)
+        peer.on('close',()=>offline())
+      }).catch(()=>offline('Online rooms could not load. Refresh the game and retry.'))
     }
     const session=active={
       tabsOnly:()=>host&&links.size>0&&[...links.values()].every(l=>!l.c),
@@ -12755,14 +13251,18 @@ const ROOM=(()=>{
     Object.assign(R,{host,code,id:host?0:-1,mode:mode(m),players:host?[{id:0,name:nick(name,0)}]:[],phase:'connecting'});
     const tick=setInterval(()=>{
       const now=Date.now();
-      if(now-born>22000&&R.phase==='connecting')return leave('Connection timed out. Check the code or try another Wi-Fi network.');
-      if(host&&!R.online&&!notified&&now-born>22000){notified=true;offline()}
-      if(host&&nextTry&&now>=nextTry){
-        nextTry=0;if(++retries<=2&&!peer.destroyed){try{peer.reconnect()}catch{offline()}}else offline()
+      if(now-born>22000&&R.phase==='connecting')return leave(signaled?noLink:'The room service did not respond. Check your connection and retry.');
+      if(host&&!signaled&&!notified&&now-born>22000){notified=true;offline()}
+      if(nextTry&&now>=nextTry){
+        nextTry=0;
+        if(!peer.destroyed&&peer.disconnected){
+          retries++;try{peer.reconnect()}catch{}
+          if(peer.disconnected)reconnectLater()
+        }
       }
       for(const l of links.values())if(now-l.last>20000){drop(l);l.c?.close()}else if(l.id>=0)send(l,['p'])
     },2500);
-    try{
+    if(!onlineOnly)try{
       bc=new BroadcastChannel(addr);
       bc.onmessage=e=>{
         if(!live()||!bc||!Array.isArray(e.data))return;
@@ -12773,7 +13273,7 @@ const ROOM=(()=>{
         if(l&&!l.c)receive(l,a)
       };
       if(host)R.phase='lobby';
-      else send(attach('H'),['h',nick(name,-1)])
+      else send(attach('H'),hello)
     }catch{bc=null}
     update(host?'Connecting room…':'Joining room…');
     if(host||!bc)online();else setTimeout(online,650);
@@ -12839,8 +13339,10 @@ function setupSquadsUI(){
 </section></div>`;
   doc.body.appendChild(root);
   const el=id=>root.querySelector('#sq'+id), pop=el('Pop'), act=el('Act'), info=el('Info'), code=el('Code');
-  let selected='coop',last='idle',options=false,result='',label='';
+  let selected='coop',last='idle',options=false,result='',label='',attempted='';
   const clean=s=>s.replace(/[\s-]/g,'').toUpperCase();
+  const joinLabel=()=>{el('GoJoin').textContent=R.error&&attempted&&attempted===clean(code.value)?'Retry':'Join'};
+  code.oninput=joinLabel;
   const visible=()=>!pop.hidden;
   function hide(){pop.hidden=true;options=false;el('Chip').hidden=R.phase!=='match'||!!result||R.mode==='coop'}
   function show(){
@@ -12861,6 +13363,7 @@ function setupSquadsUI(){
       const name=el('Name'),saved=callsign();
       if(saved||name.readOnly)name.value=saved;
       name.readOnly=!!saved;el('Save').hidden=!!saved;
+      joinLabel()
     }
     el('Drill').hidden=!idle;el('Entry').hidden=!idle;el('Roster').hidden=!lobby;
     el('Mode').hidden=!(idle||lobby);
@@ -12881,14 +13384,14 @@ function setupSquadsUI(){
     el('Co').setAttribute('aria-pressed',String(coop));el('Vs').setAttribute('aria-pressed',String(mode==='pvp'));el('Teams').setAttribute('aria-pressed',String(teams));
     el('Co').disabled=el('Vs').disabled=el('Teams').disabled=lobby&&!h;
     el('Rule').textContent=teams?'Four players required. Ember and Frost face each other and the bots. The last team alive wins.':coop?'Grapple down five layers together. Search shared chests, fill your own pack and fight lava zombies in the Slag Pit. All survivors must hold a green exit for 4 seconds. Friendly fire is off.':'Last runner standing wins. Bots hunt everyone. Escape the closing storm by dropping to the lower decks.';
-    info.textContent=[R.error||(fight&&options&&coop?'The raid continues while this menu is open.':R.status),lobby&&h&&!R.online?'Same browser only until online.':lobby&&h?'Keep the host tab open during play.':null,lobby&&!h?'Waiting for the host to start.':null].filter(Boolean).join('\n');
+    info.textContent=[R.error||(fight&&options&&coop?'The raid continues while this menu is open.':R.status),lobby&&h&&!R.online?'Invites are available when online.':lobby&&h?'Keep the host tab open during play.':null,lobby&&!h?(R.online?'Connected online.':'Connected in this browser.')+' Waiting for the host to start.':null].filter(Boolean).join('\n');
     act.hidden=waiting||(!h&&(lobby||!!result));act.disabled=lobby&&R.players.length<(teams?4:2);
     act.textContent=idle?'Create room':lobby?'Start raid':result?'New round':'Resume';
     el('Back').disabled=!!result&&!!window.DDTower?.pendingResult?.();
     el('Back').textContent=idle?'Back':waiting?'Cancel':R.training?'End practice':h?'Close room':'Leave room';
   }
   opener.onclick=()=>{if(doc.fullscreenElement&&!doc.fullscreenElement.contains(root))doc.exitFullscreen?.().catch(()=>{});show()};el('Chip').onclick=show;
-  act.onclick=()=>{if(R.phase==='idle')R.create(selected,callsign()||el('Name').value);
+  act.onclick=()=>{if(R.phase==='idle'){attempted='';R.create(selected,callsign()||el('Name').value)}
     else if(R.phase==='lobby')R.start(crypto.getRandomValues(new Uint32Array(1))[0]||1);
     else if(result)R.lobby();else hide()};
   el('Back').onclick=()=>{if(R.phase!=='idle')R.leave();hide();opener.focus()};
@@ -12897,7 +13400,7 @@ function setupSquadsUI(){
   el('GoJoin').onclick=()=>{
     const key=clean(code.value);
     if(!/^[A-Z0-9]{8}$/.test(key)){info.textContent='Enter the 8-character room code.';code.focus();return}
-    R.join(key,callsign()||el('Name').value)
+    attempted=key;code.value=key;R.join(key,callsign()||el('Name').value)
   };
   for(const id of ['Copy','Short'])el(id).onclick=async()=>{
     const value=id==='Copy'&&location.protocol!=='file:'?location.href.split('#')[0]+'#room='+R.code:R.code;
@@ -13023,8 +13526,8 @@ function foundry(seed, roster, mode) {
       from.score+=a.bot?80:250;from.kills++;
       if(!from.bot&&from.hp){
         const cycle=(from.kills-1)%reward(from.kit[2]).at+1;
-        const slot=from.kit.findIndex(key=>reward(key).at===cycle);
-        if(slot>=0&&!(from.charges&(1<<slot))){
+        for(let slot=0;slot<from.kit.length;slot++){
+          if(reward(from.kit[slot]).at!==cycle||(from.charges&(1<<slot)))continue;
           from.charges|=1<<slot;
           emit('ready',from.id,slot);
         }
@@ -13142,18 +13645,45 @@ function foundry(seed, roster, mode) {
     if(key==='resupply'){equip(b,b.gun);b.resupply=now+12}
     if(key==='sentry'){b.sentry=now+15;b.nextShot=now}
     if(key==='shock')blast(b,b.x,y,b.z,8,1);
-    if(key==='strike'||key==='nova'){
+    if(['strike','nova','fault','cross','bore','caldera'].includes(key)){
       const dx=-Math.sin(b.yaw),dz=-Math.cos(b.yaw),cos=Math.cos(b.pitch);
       const hit=trace(b,dx*cos,Math.sin(b.pitch),dz*cos,24);
       const at=hit.obj?clamp(hit.d*cos,4,22):11;
       const deck=hit.obj?clamp(Math.round(hit.y/6)*6,0,12):y;
       const cx=clamp(b.x+dx*at,-14,14),cz=clamp(b.z+dz*at,-14,14);
-      function queue(px,pz,r,delay,kind=2){
+      function queue(px,pz,r,delay,kind=2,level=deck){
         const x=clamp(px,-15,15),z=clamp(pz,-15,15);
-        bombs.push({b,x,y:deck,z,r,kind,time:now+delay});
-        emit('target',b.id,x,deck,z,r,delay);
+        bombs.push({b,x,y:level,z,r,kind,time:now+delay});
+        emit('target',b.id,x,level,z,r,delay);
       }
-      if(key==='nova'){
+      // Foundry has three smaller floors and a panel grid. Preserve each
+      // tower pattern's shape, scaled to its footprint and deck spacing.
+      if(key==='fault'){
+        const x=clamp(cx,-15+Math.abs(dz)*12,15-Math.abs(dz)*12);
+        const z=clamp(cz,-15+Math.abs(dx)*12,15-Math.abs(dx)*12);
+        for(let i=-3;i<=3;i++)queue(x-dz*i*4,z+dx*i*4,3.6,.6+(i+3)*.14);
+      }else if(key==='cross'){
+        const x=clamp(cx,-7,7),z=clamp(cz,-7,7);
+        for(let i=0;i<8;i++){
+          const d=(i<4?8:4)*(i%2?-1:1);
+          queue(x+((i&2)?-dz:dx)*d,z+((i&2)?dx:dz)*d,4,.7+i*.12);
+        }
+        queue(x,z,5,1.72);
+      }else if(key==='bore'){
+        let delay=.78;
+        for(let l=deck;l>=0;l-=6,delay+=.36)queue(cx,cz,5,delay,2,l);
+        for(let i=0;i<6;i++){
+          const a=i*Math.PI/3;
+          queue(cx+Math.cos(a)*4,cz+Math.sin(a)*4,3,delay+.12*i,2,0);
+        }
+      }else if(key==='caldera'){
+        const x=clamp(cx,-6,6),z=clamp(cz,-6,6);
+        for(let j=0;j<10;j++){
+          const a=j*Math.PI/4,d=9-j*.5;
+          queue(x+Math.cos(a)*d,z+Math.sin(a)*d,4,.8+j*.14);
+        }
+        queue(x,z,7,2.3,3);
+      }else if(key==='nova'){
         queue(cx,cz,12,.8,3);
         for(let j=0;j<8;j++){
           const a=j*Math.PI/4;
