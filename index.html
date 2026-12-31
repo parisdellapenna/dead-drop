@@ -388,6 +388,74 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 @container(max-width:680px){#pack-list{grid-template-columns:minmax(0,1fr);padding:10px}#pack-panel button{padding:7px 9px}#pack-banner{padding:9px}#pack-stats{font-size:12px}.bag-icon.rifle{width:28px}.bag-row{gap:6px;padding:7px}#pack-msg{padding:8px 10px}}
 @container(max-width:370px){#pack-panel button{font-size:13px}#pack-stats{font-size:11px}.bag-desc b{font-size:14px}.bag-column .bag-icon{width:23px}#pack-panel #pack-return{padding:7px 9px}}
 
+/* Scorched identification and the hook's physical state */
+#zombie-labels{inset:0;pointer-events:none}
+#zombie-labels i,#cable-state{position:absolute;top:0;left:0;pointer-events:none;background:#13190ded;color:#d4ff7e;border:1px solid #a0cc51a8;font:700 12px/1.1 var(--font);letter-spacing:.06em;padding:3px 7px;border-radius:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#zombie-labels i::after{content:"";position:absolute;left:50%;top:100%;border:4px solid transparent;border-top-color:#c5f15d;transform:translateX(-50%)}
+#cable-state{top:calc(50% + 35px);left:50%;transform:translateX(-50%);color:#caecff;background:#101b22da;border-color:#8ad6ff88}
+#stage.fin #zombie-labels{visibility:hidden}
+/* Touch stick. Its center moves only on over-travel. */
+#stage.in-touch #joy{width:45%;touch-action:none}
+#stage.in-touch #look{touch-action:none}
+#stage.in-touch #joy::after,.dd-touchpads::before{content:"";position:absolute;pointer-events:none;border-radius:50%;bottom:32%;left:38%;transform:translate(-50%,50%);width:88px;height:88px;border:1.5px solid #ffdfaa69;background:radial-gradient(circle,#ffe6bd4d 0 25%,transparent 27% 57%,#ffe6bd17 57%);box-shadow:0 1px 6px #0002}
+#stage.in-touch:not(.wide) #joy::after{bottom:40%}
+#stage.in-touch #joy:has(+ #jb:not([hidden]))::after,.dd-touchpads:has(.dd-stick:not([hidden]))::before{display:none}
+.dd-touchpads::before{left:18%;bottom:27%}
+#stage #jb,.dd-touchpads .dd-stick{box-sizing:border-box;border-radius:50%;background:radial-gradient(circle,#17140b44 0 58%,#e8c49025 59%)!important;border:2px solid #eed7adad!important;pointer-events:none}
+#stage #jk,.dd-touchpads .dd-nub{box-sizing:border-box;width:42px;height:42px;border-radius:50%;background:#ffe4b6bc!important;border:2px solid #fff0d4bd!important;box-shadow:0 2px 8px #0004}
+#stage #jb.running,.dd-touchpads .dd-stick.running{border-color:#ffbf3c!important;background:#ffb53133!important}
+#stage #jb.running::before,.dd-touchpads .dd-stick.running::before{content:"SPRINT";position:absolute;left:50%;top:-26px;transform:translateX(-50%);font:700 12px/1 var(--font);background:#201508cc;color:#ffce62;letter-spacing:.1em;padding:4px 6px;border-radius:3px}
+#stage.in-touch .rb{touch-action:none;box-sizing:border-box;font-weight:700;box-shadow:0 1px 5px #13070055}
+#stage.in-touch #bfire,.dd-touchpads [data-pad=fire]{border:2px solid #ffac81;background:radial-gradient(circle,#d64522ad,#7d231998);box-shadow:inset 0 0 0 4px #ffb77b29,0 2px 8px #0004}
+#stage.in-touch #bfire.on{background:#f4622dd9}
+#stage.in-touch #bswing{background-color:#0c2639b8;color:#cceeff}
+#stage.in-touch #bswing.on{background-color:#ffd571;color:#241402}
+#stage.in-touch .opts .rng input{touch-action:none}
+#stage.in-touch #fps{display:none}
+#stage.in-touch #trr{pointer-events:auto}
+#stage.in-touch #bpause{height:38px;width:38px}
+#stage.in-touch #bpack{min-height:38px}
+#stage.in-touch #foes{font-size:14px}
+#stage.in-touch:not(.wide) #top{left:102px;font-size:14px;line-height:1.06}
+#stage.in-touch:not(.wide) #radar{width:78px;height:78px}
+#stage.in-touch:not(.wide) #tr{right:7px;top:7px}
+#stage.in-touch:not(.wide) #trr{gap:4px}
+#stage.in-touch:not(.wide) #bpack{padding:6px;font-size:12px}
+#stage.in-touch:not(.wide) #take{max-width:calc(100% - 178px);font-size:14px;padding:10px;overflow:hidden;text-overflow:ellipsis}
+#stage.in-touch.wide #take{bottom:max(31%,114px);max-width:32%;white-space:normal}
+#stage.in-touch.wide .rb{min-width:44px;min-height:44px}
+#stage.in-touch.wide #brel{font-size:11px}
+#stage.in-touch.wide #bar{height:62px}
+#stage.in-touch .slot button{font-weight:700}
+#stage.in-touch.short .rb{transform:scale(.9);transform-origin:bottom right}
+#stage.in-touch.short #bknife{bottom:281px}
+#stage.in-touch.short #bswing{bottom:252px}
+#stage.in-touch.short #broll{bottom:224px}
+#stage.in-touch.short #bjump{bottom:166px}
+#stage.in-touch.short #bcrouch{bottom:200px}
+#stage.in-touch.short #brel{bottom:144px}
+#stage.in-touch.short #bfire{bottom:74px}
+#stage.in-touch.short #bads{bottom:76px}
+#stage.in-touch.short #streaks{gap:2px}
+#stage.in-touch.short #streaks .sk{height:30px}
+#stage.in-touch #panel input[type=range],#stage.in-touch #pz input[type=range]{touch-action:none}
+#stage.turn .opts input[type=range]{direction:ltr}
+.dd-touchpads [data-pad]{box-sizing:border-box;touch-action:none}
+.dd-touchpads [data-pad=fire]{bottom:calc(54px + env(safe-area-inset-bottom))!important}
+.dd-touchpads [data-pad=aim]{bottom:calc(52px + env(safe-area-inset-bottom))!important}
+.dd-touchpads [data-pad=reload]{bottom:calc(116px + env(safe-area-inset-bottom))!important}
+.dd-touchpads [data-pad=jump]{bottom:calc(144px + env(safe-area-inset-bottom))!important}
+.dd-touchpads [data-pad=knife]{bottom:calc(154px + env(safe-area-inset-bottom))!important}
+@media(max-width:590px){
+ body:has(.dd-touchpads:not([hidden])) #sqRoot #sqChip{left:10px;transform:none;max-width:calc(100vw - 193px);font-size:12px;height:38px}
+}
+@media(max-height:470px) and (orientation:landscape){
+ .dd-touchpads [data-pad]{translate:0 28px}
+ .dd-touchpads .dd-stick,.dd-touchpads .dd-nub{translate:0 0}
+ .dd-touchpads [data-pad=aim]{translate:0 5px}
+ #stage.in-touch #feed{font-size:12px}
+}
+
 </style>
 </head>
 <body>
@@ -398,7 +466,7 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 <div id="tr"><button id="bview">3rd person</button><span id="trr"><span id="fps"></span><button id="bpack" aria-label="Open backpack" title="Backpack (Tab or I)">Pack 0/16</button><button id="bpause" aria-label="Pause">II</button></span></div>
 <div id="streaks"><button class="sk" id="sk0"><i></i><b>Recon</b></button><button class="sk" id="sk1"><i></i><b>Airstrike</b></button><button class="sk" id="sk2"><i></i><b>Overdrive</b></button></div>
 <div id="cross"><i></i><i></i><i></i><i></i></div><div id="hm"></div><div id="lock" hidden></div>
-<div id="feed"></div><div id="big"></div><div id="toast"></div>
+<div id="zombie-labels" aria-hidden="true"><i hidden></i><i hidden></i></div><div id="cable-state" hidden></div><div id="feed"></div><div id="big"></div><div id="toast"></div>
 <div id="xbar" hidden><i></i><b>Extracting</b></div>
 <div id="vig"></div><div id="odv"></div><div id="dmg"></div>
 <div id="hp"><i></i><b>100</b></div><div id="ammo"></div>
@@ -435,7 +503,7 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 <div class="opts" id="opts"><button id="baa">Aim assist: light</button><button id="bsens">Look speed: 1.0</button><button id="bscr" hidden>Screen: tall</button><button id="bfull" hidden>Full screen</button><button id="bpsens" hidden>Stick speed: 1.0</button><button id="binv" hidden>Invert look: off</button><button id="brum" hidden>Vibration: on</button></div>
 <p class="txt" id="scrnote" hidden></p>
 <p class="txt" id="padnote">Controller: none found yet. Connect one, then press any button on it.</p>
-<details><summary>Controls</summary><p>Backpack · Press Tab or I, tap Pack, or use the pause menu. Press E at a supply case to search it. Choose a numbered slot to swap a weapon, or pack it to carry home. Loose guns can also be grabbed directly with E.</p><p>Touch: left thumb moves, push to the edge to sprint. Right thumb looks; hold Fire and drag to aim while shooting. Crouch while sprinting slides; hold Crouch to go prone. In a long drop the stick steers you through the air.</p><p>Hook: tap it and a grappling hook goes out to the marked spot. On something overhead you swing under it, and it lets go by itself at the top of the swing; keep the button held and you stay on the cable until you lift off. Tap Hook again, or Jump, to let go at once. Left to itself it never lets go where you would drop outside the rails. Aimed at a wall in front of you, or at the lip of a deck or a roof, it winches you up to the ledge and you climb over: that is the way back up a deck, and across a gap.</p><p>Knife throws at the crosshair; walk over the knife to take it back. With an enemy within arm's reach the same control strikes instead, and the button says so; strike one who is already badly hurt and you finish them for the crowd: raiders are thrown, the Scorched are launched or driven into the ground. Nothing can hurt you while a finisher plays. Aim brings the gun up to its iron sights. Each weapon tile has an L and an R half: tap one to put that gun in that hand, tap again to put it away. Two guns out means dual wield.</p><p>Keyboard and mouse: WASD, Shift sprint, Space jump, C crouch or slide, Z prone, Q roll, X or middle mouse hook, T knife (up close: strike or finish), R reload, E take a gun, V view, 1 to 4 right hand, 5 to 8 left hand, F G H streaks, P pause. Click to capture the mouse; right click aims, or fires the left gun when dual wielding. The [ and ] keys turn the mouse speed down and up as you play. The mouse is read raw, without the system's pointer acceleration, where the browser allows it, and aim assist is off for it unless you turn it on.</p><p id="padhelp"></p><p>Screen: the game is built to be played upright. In a wide window, Screen: wide fills it instead, and Full screen takes over the whole display where the browser allows that. A phone turned on its side is filled by itself. If the app you are in will not turn with the phone, Screen: sideways turns the picture a quarter turn: hold the phone with its top to the left.</p></details>
+<details><summary>Controls</summary><p>Backpack · Press Tab or I, tap Pack, or use the pause menu. Press E at a supply case to search it. Choose a numbered slot to swap a weapon, or pack it to carry home. Loose guns can also be grabbed directly with E.</p><p>Move with your left thumb. Push forward to the edge to sprint, and tap Crouch to slide. Hold Crouch to go prone. Your right thumb turns the camera. Drag slowly for precise aim, swipe quickly to turn, or drag on Fire while shooting. Tap Aim to zoom. Touch settings apply in the tower and Squads.</p><p>In the tower, tap Hook, press X or click the middle mouse button to pull toward the marked spot. An amber arrow marks a ledge you can climb. Hold an overhead hook to swing, steer with movement and release to coast. Jump to launch or tap Hook again to detach.</p><p>Knife throws at the crosshair; walk over the knife to take it back. With an enemy within arm's reach the same control strikes instead, and the button says so; strike one who is already badly hurt and you finish them for the crowd: raiders are thrown, the Scorched are launched or driven into the ground. Nothing can hurt you while a finisher plays. Aim brings the gun up to its iron sights. Each weapon tile has an L and an R half: tap one to put that gun in that hand, tap again to put it away. Two guns out means dual wield.</p><p>Keyboard and mouse: WASD, Shift sprint, Space jump, C crouch or slide, Z prone, Q roll, X or middle mouse hook, T knife (up close: strike or finish), R reload, E take a gun, V view, 1 to 4 right hand, 5 to 8 left hand, F G H streaks, P pause. Click to capture the mouse; right click aims, or fires the left gun when dual wielding. The [ and ] keys turn the mouse speed down and up as you play. The mouse is read raw, without the system's pointer acceleration, where the browser allows it, and aim assist is off for it unless you turn it on.</p><p id="padhelp"></p><p>Screen: the game is built to be played upright. In a wide window, Screen: wide fills it instead, and Full screen takes over the whole display where the browser allows that. A phone turned on its side is filled by itself. If the app you are in will not turn with the phone, Screen: sideways turns the picture a quarter turn: hold the phone with its top to the left.</p></details>
 <p class="txt" id="savenote">Your stash, locker and looks are saved on this device only.</p>
 
 </section>
@@ -4163,13 +4231,13 @@ function palSoldier(player) {
 // how a raider's colours are shaded when it has no look of its own: the helmet is bare metal, the pack is cloth
 const RAIDER_PF = new Uint8Array([0, 0, 0, 0, 0, 4, 0, 2, 0, 4, 0, 0]);
 // The Scorched: people of Medin who stayed out under the sun too long. Everyone else here lives underground to keep out of it.
-// Bare skin burnt a deep red, darker on the shoulders, the scalp and the forearms; what they wear is rags bleached to bone and
+// Ash-green skin with charred patches, darker on the shoulders, the scalp and the forearms; what they wear is rags bleached to bone and
 // ochre, and a strap or two of cracked leather. They carry nothing.
 // Slots: 0 the skin of the body, 1 where it is burnt darkest, 2 the face, 3 the bindings on the feet, 4 the hands,
 // 6 the rags round the hips and legs, 7 the paler rags, 8 leather, 10 the scalp.
 function palZombie() {
-  const sk = pick([[190, 60, 44], [174, 44, 40], [164, 54, 38], [198, 72, 50], [150, 40, 36]]), k = .66, lg = pick([[196, 168, 112], [178, 150, 100], [206, 190, 156], [160, 140, 104]]), rg = pick([[226, 214, 186], [214, 200, 168], [232, 222, 200]]);
-  return new Uint8Array([sk[0], sk[1], sk[2], sk[0] * k, sk[1] * k, sk[2] * k, sk[0], sk[1], sk[2], 76, 52, 38, sk[0] * .92, sk[1] * .9, sk[2] * .9, 0, 0, 0, lg[0], lg[1], lg[2], rg[0], rg[1], rg[2], 54, 36, 26, 0, 0, 0, sk[0] * .56, sk[1] * .56, sk[2] * .56, 0, 0, 0]);
+  const sk = pick([[134, 172, 99], [115, 150, 82], [126, 160, 85], [148, 175, 107], [105, 149, 88]]), k = .66, lg = pick([[196, 168, 112], [178, 150, 100], [206, 190, 156], [160, 140, 104]]), rg = pick([[226, 214, 186], [214, 200, 168], [232, 222, 200]]);
+  return new Uint8Array([sk[0], sk[1], sk[2], sk[0] * k, sk[1] * k, sk[2] * k, sk[0], sk[1], sk[2], 76, 52, 38, sk[0] * .92, sk[1] * .9, sk[2] * .9, 0, 0, 0, lg[0], lg[1], lg[2], rg[0], rg[1], rg[2], 54, 36, 26, 0, 0, 0, sk[0] * .56, sk[1] * .56, sk[2] * .56, 199, 255, 65]);
 }
 // how the Scorched are shaded: blotched and peeling where the burn is darkest (6), the rags a weave (2)
 const SCORCH_PF = new Uint8Array([0, 6, 0, 2, 0, 0, 2, 2, 0, 0, 6, 0]);
@@ -4228,6 +4296,8 @@ const APARTS = [];
   A(1, RBOX, .272, .06, .282, 0, .278, .002, 10, 6, 2);
   A(1, RBOX, .262, .05, .08, 0, .236, -.115, 1, 6, 2, 1);
   A(1, BOX, .13, .03, .02, 0, .085, -.145, 8, 0, 2);
+  P2(1, BOX, .052, .028, .015, .067, .194, -.156, 11, 3, 2); // luminous eyes
+  A(1, RBOX, .105, .044, .025, 0, .046, -.13, 1, 6, 2, 1);
   // arms: upper arm, forearm, hand
   for (const f of [2, 3]) A(f, CAPS, .128, 1, .128, 0, .5, 0, 0, 0, 3);
   for (const f of [10, 11]) { A(f, CAPS, .116, 1, .116, 0, .5, 0, 0, 0, 1); A(f, CAPS, .112, 1, .112, 0, .5, 0, 1, 6, 2); A(f, RBOX, .12, .09, .11, 0, .07, -.03, 8, 0, 1, 1); }
@@ -5212,9 +5282,36 @@ function spawnZombie(x, y, z) {
   a.ai = { run: R() < .14, pursuit: 0, sight: 0, atkT: 0, groan: rr(2, 9), stuck: 0, dig: 0, aggro: false, tgt: null, scan: R(), wx: 0, wz: 0, wT: 0, tick: 0, drop: 0, ddx: 0, ddz: 0 };
   actors.push(a); return a;
 }
+// A resting Scorched waits for the player to approach. This keeps patrols from
+// wiping out the zombies while the player is still on the drop platform.
+function restingScorched(x,y,z){
+  const a=spawnZombie(x,y,z);
+  a.ai.resting=true;
+  if(layerOf(y)===NLAY-1&&!P.hot)a.ai.run=false;
+  a.yaw=Math.atan2(x-P.x,z-P.z);
+  actorPoints(a);
+  return a;
+}
+function seedScorched(){
+  // The central plaza is always under the trapdoor. Face the runner and stand
+  // in a clear lane between the low walls and the corner props.
+  const L=NLAY-1, floor=wyOf(YD(L));
+  for(const x of [-2.5,2.5,-1.5,1.5]){
+    const z=-9.5;
+    if(navOk(x,z,L)&&boxFree(x,floor,z,.32,1.8)&&solidAt(x,floor-.1,z)&&
+       clearLine(0,floor+1.45,0,x,floor+1.25,z)){
+      restingScorched(x,floor,z);break;
+    }
+  }
+  for(let k=1;k<L;k++){
+    const p=freeSpot(7,23,0,0,k)||freeSpot(6,40,0,0,k);
+    if(p)restingScorched(...p);
+  }
+}
 function aiHurt(a, src) {
   const ai = a.ai;
   if (a.kind === K_ZOM) {
+    ai.resting=false;
     if (src === P) { ai.aggro = true; ai.pursuit = 5; }
   }
   else if (src === P) { ai.alert = 6; ai.lx = P.x; ai.lz = P.z; if (ai.react > .35) ai.react = .35; }
@@ -5256,7 +5353,7 @@ function soldierStep(a, dt) {
     if (ai.los) { if (!was && ai.alert <= 0) ai.react = 1 + R() * .7; ai.alert = 6; ai.lx = P.x; ai.lz = P.z; ai.tgt = null; }
     else {
       let bz = null, bd = 13;
-      for (const o of actors) if (o.alive && o.kind === K_ZOM && Math.abs(o.y - a.y) < 4) { const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < bd && clearLine(a.x, ey, a.z, o.nx, o.ny, o.nz)) { bd = d; bz = o; } }
+      for (const o of actors) if (o.alive && o.kind === K_ZOM && !o.ai.resting && Math.abs(o.y - a.y) < 4) { const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < bd && clearLine(a.x, ey, a.z, o.nx, o.ny, o.nz)) { bd = d; bz = o; } }
       ai.tgt = bz;
       if (P.hot && T - P.lastShot < 1 && d3 < 60 && ai.alert <= 0) { ai.alert = 4; ai.lx = P.x; ai.lz = P.z; }
     }
@@ -5327,36 +5424,75 @@ function senseRunner(a,dt) {
     ai.sight=.28+R()*.14;
     if(dy<5 && d<(ai.aggro?23:17) && clearLine(a.x,a.y+1.25,a.z,P.x,P.y+P.eye*.85,P.z)) ai.pursuit=4.5;
     else if(dy<5 && d<24 && T-P.lastShot<.65) ai.pursuit=Math.max(2.5,ai.pursuit);
+    else if(ai.resting && dy<5 && d<20 && P.left && P.onG && P.raidT-P.leftT<3.3) ai.pursuit=4.5;
   }
   ai.aggro=ai.pursuit>0;
 }
-function tryScorchedSpawn(){
+// The second lookout covers the side the player actually jumped toward. Choose
+// its post during the fall, while the landing lane is still out of the camera.
+// Later checks use the same path and visibility rules on the player's deck.
+function tryScorchedSpawn(landing=false){
   const L=layerOf(P.y);
+  if(!P.alive||P.safe||exitT>0||P.hp<40||(!landing&&(!P.hot||!P.onG)))return;
   let total=0,local=0;
   for(const a of actors) if(a.alive&&a.kind===K_ZOM) {
     total++;
-    if(layerOf(a.y)===L) local++;
+    if(layerOf(a.y)===L){
+      local++;
+      if(!landing&&(a.ai.aggro||Math.hypot(a.x-P.x,a.z-P.z)<15))return;
+    }
   }
-  if(total>=7||local>=2||exitT>0||P.hp<40)return;
-  const p=freeSpot(23,41,P.x,P.z,L);
-  if(!p||Math.hypot(p[0]-P.x,p[2]-P.z)<22||sphereVisible(p[0],p[1]+1,p[2],1.5))return;
-  if(EXITS.some(e=>L===0&&Math.hypot(e[0]-p[0],e[1]-p[2])<9))return;
-  spawnZombie(...p);
+  if(total>=7||local>=2)return;
+  const y0=landing?wyOf(YD(L)):P.y;
+  const fall=landing?(P.vy+Math.sqrt(P.vy*P.vy+29*Math.max(0,P.y-y0)))/14.5:0;
+  const cx=P.x+P.vx*fall,cz=P.z+P.vz*fall;
+  // Test the forward arcs first. A patrol must be able to walk to the landing
+  // without dropping decks. Never materialize inside the player's view.
+  navFlood(cx,cz,L);
+  let post=null;
+  const ranges=landing?[10,8,12,6,14]:[15,14,16,13];
+  for(let i=0;i<16*ranges.length;i++){
+    const j=Math.floor(i/ranges.length), angle=P.yaw+(j%2?-1:1)*Math.ceil(j/2)*PI/8;
+    const r=ranges[i%ranges.length];
+    const x=Math.floor(cx-Math.sin(angle)*r)+.5,z=Math.floor(cz-Math.cos(angle)*r)+.5;
+    if(!navOk(x,z,L)||navDist[Math.floor(x+HALF)*NAV+Math.floor(z+HALF)]>r*1.6+3)continue;
+    const y=navY(x,z,L);
+    if(Math.abs(y-y0)>1.6||y<LAVA_Y+.2||!solidAt(x,y-.1,z)||!boxFree(x,y,z,.32,1.8))continue;
+    if(sphereVisible(x,y+.95,z,1.25)||!clearLine(cx,y0+1.4,cz,x,y+1.25,z))continue;
+    if(actors.some(a=>a.alive&&Math.abs(a.y-y)<3&&Math.hypot(x-a.x,z-a.z)<(a.kind===K_SOL?4:5)))continue;
+    if(L===0&&EXITS.some(e=>Math.hypot(x-e[0],z-e[1])<10))continue;
+    post=[x,y,z];break;
+  }
+  if(landing)navFlood(P.x,P.z,L);
+  if(post)return restingScorched(...post);
 }
 function zombieStep(a, dt) {
   const ai = a.ai; ai.atkT -= dt; ai.groan -= dt; ai.scan -= dt; ai.dig -= dt;
   a.atk = Math.max(0, a.atk - dt * 2.4); a.flinch = Math.max(0, a.flinch - dt * 4);
   let tg = P, dx = P.x - a.x, dz = P.z - a.z, d = Math.hypot(dx, dz) || 1;
-  if (ai.scan <= 0) { ai.scan = .5 + R() * .4; ai.tgt = null; let bd = 7; for (const o of actors) if (o.alive && o.kind === K_SOL && Math.abs(o.y - a.y) < 3) { const q = Math.hypot(o.x - a.x, o.z - a.z); if (q < bd) { bd = q; ai.tgt = o; } } }
-  if (ai.tgt && ai.tgt.alive && (d > 5 || !P.alive || Math.abs(P.y - a.y) > 4)) { tg = ai.tgt; dx = tg.x - a.x; dz = tg.z - a.z; d = Math.hypot(dx, dz) || 1; }
-  const dy = tg.y - a.y, La = layerOf(a.y);
+  const wasChasing=ai.aggro;
   senseRunner(a,dt);
+  if(ai.resting&&!ai.aggro){
+    npcMove(a,0,0,0,dt);
+    if(P.left&&d<18&&Math.abs(P.y-a.y)<5)faceTo(a,Math.atan2(-dx,-dz),dt,4);
+    return;
+  }
+  if(ai.aggro&&(!wasChasing||ai.resting)){ai.resting=false;ai.groan=0;ai.atkT=Math.max(.8,ai.atkT)}
+  if (ai.scan <= 0) { ai.scan = .5 + R() * .4; ai.tgt = null; let bd = 7; for (const o of actors) if (o.alive && o.kind === K_SOL && Math.abs(o.y - a.y) < 3) { const q = Math.hypot(o.x - a.x, o.z - a.z); if (q < bd) { bd = q; ai.tgt = o; } } }
+  if (!ai.aggro && ai.tgt && ai.tgt.alive) { tg = ai.tgt; dx = tg.x - a.x; dz = tg.z - a.z; d = Math.hypot(dx, dz) || 1; }
+  const dy = tg.y - a.y, La = layerOf(a.y);
   let tx = 0, tz = 0, sp = 0, wander = false;
   const run = (ai.run ? 4.4 : 2.4) * (a.limp ? .45 : 1);
   if (ai.drop > 0) { tx = ai.ddx; tz = ai.ddz; sp = run; }
   else if (tg !== P) { tx = dx / d; tz = dz / d; sp = d < 1.1 ? 0 : run; }
   else if (ai.aggro && P.alive) {
-    if (La === navLay) { sp = run; if ((d < 9 && Math.abs(dy) < 2.5) || !navDir(a.x, a.z)) { tx = dx / d; tz = dz / d; } else { tx = NAVD.x; tz = NAVD.z; } if (d < 1.1) sp = 0; }
+    if (La === navLay) {
+      sp=run;
+      const direct=d<9&&Math.abs(dy)<2.5&&clearLine(a.x,a.y+.65,a.z,P.x,P.y+.65,P.z);
+      if(direct||!navDir(a.x,a.z)){tx=dx/d;tz=dz/d}
+      else {tx=NAVD.x;tz=NAVD.z}
+      if(d<1.1)sp=0;
+    }
     else if (La > navLay && dropNav(La, a.x, a.z)) { tx = NAVD.x; tz = NAVD.z; sp = run; if (NAVD.off) { ai.drop = .8; ai.ddx = tx; ai.ddz = tz; } }   // you are below: off the nearest edge
     else wander = true;   // you are overhead, out of reach
   } else wander = true;
@@ -5364,9 +5500,22 @@ function zombieStep(a, dt) {
     ai.wT -= dt; if (ai.wT <= 0) { ai.wT = rr(2, 6); const an = R() * TAU; ai.wx = Math.cos(an); ai.wz = Math.sin(an); if (R() < .35) { ai.wx = 0; ai.wz = 0; } }
     tx = ai.wx; tz = ai.wz; sp = tx || tz ? .9 : 0;
   }
+  // Split a tight pair as it closes so the two bodies stay distinguishable.
+  if(ai.aggro&&d<8){
+    for(const b of actors)if(b!==a&&b.alive&&b.kind===K_ZOM&&Math.abs(b.y-a.y)<1){
+      const bx=a.x-b.x,bz=a.z-b.z,q=Math.hypot(bx,bz);
+      if(q<1&&q>.001){
+        const k=(1-q)*3/q;
+        tx=tx*sp+bx*k;tz=tz*sp+bz*k;
+        const v=Math.hypot(tx,tz)||1;
+        tx/=v;tz/=v;sp=Math.min(run,v);
+      }
+    }
+  }
   npcMove(a, tx, tz, sp, dt);
   if (!a.alive) return;
-  if (tx || tz) faceTo(a, Math.atan2(-tx, -tz), dt, 7);
+  if(ai.aggro&&d<2)faceTo(a,Math.atan2(-dx,-dz),dt,7);
+  else if (tx || tz) faceTo(a, Math.atan2(-tx, -tz), dt, 7);
   if (ai.groan <= 0) { ai.groan = rr(10, 19); if (ai.aggro) sfxAt('groan', a.x, a.y + 1.5, a.z, .6); }
   if (tg.alive && d < 1.4 && Math.abs(dy) < 1.7 && ai.atkT <= 0 && (tg !== P || P.hot) && clearLine(a.x, a.y + 1, a.z, tg.x, tg.y + .85, tg.z)) {
     ai.atkT = 1.55; a.atk = 1; sfxAt('bite', a.x, a.y + 1.4, a.z, 1);
@@ -5418,15 +5567,13 @@ const AAL = [null,
   { cone: .13, coneA: .1, fire: .03, s0: 1.1, sF: 2.4, sA: 3.2, chain: 0, snap: 1.4, fr: .8, mag: .028, magA: .018, magR: .15 },
   { cone: .2, coneA: .15, fire: .05, s0: 2.1, sF: 4.4, sA: 6, chain: 8, snap: 1.8, fr: .66, mag: .052, magA: .032, magR: .22 }];
 // ---- grappling hook ----
-// A launcher on the left forearm fires a hook on a steel cable. The hook takes a moment to get there. When it bites:
-//   on something overhead, the winch takes up the slack and you swing under it as a pendulum, from the point the hook is in;
-//   on a wall you are facing, with a ledge above the spot (a roof edge, a window, the lip of a deck), the winch pulls you up
-//   to the ledge and you climb over it.
-// st: 0 stowed, 1 hook in flight, 2 on the cable, 3 climbing over a ledge. (ax,ay,az) is where the hook is fixed; (px,py,pz) is
-// the point the cable works from: the hook itself, stood off a little from a wall, or the top of the column you hang in on a haul.
-const HOOK_R = 46, HOOK_SPD = 70, WINCH = 8, SW_ANG = .5, SW_CLR = 2.25, RIM = 43.1;   // SW_CLR: how far above the ground under the hook your chest hangs at the low point
+// Tap for a direct pull to the mark or a climb over an amber ledge.
+// Hold on an overhead mark to swing. Release keeps the tangential velocity.
+// 0 stowed, 1 in flight, 2 attached, 3 climbing. The visual tip is a*, the
+// pivot is p* (clear of the face), and b* is the landing point past a lip.
+const HOOK_R = 46, HOOK_SPD = 125, WINCH = 23, SW_CLR = 2.5, RIM = 43.1;
 const SW = { st: 0, on: false, zip: false, man: false, own: false, pt: 0, ax: 0, ay: 0, az: 0, nx: 0, ny: 0, nz: 0, px: 0, py: 0, pz: 0, vi: 0, L: 0, Lt: 0, t: 0, ft: 0, fd: .1, cd: 0,
-  hx: 0, hz: -1, zt: 0, zd: 0, bx: 0, by: 0, bz: 0, ms: 0, gT: 0, snag: 0, ref: false, ret: 0, rx: 0, ry: 0, rz: 0, ex: 0, ey: 0, ez: 0,
+  swingable: false, zt: 0, zd: 0, bx: 0, by: 0, bz: 0, ms: 0, snag: 0, ret: 0, rx: 0, ry: 0, rz: 0, ex: 0, ey: 0, ez: 0,
   cand: false, best: 0, cx: 0, cy: 0, cz: 0, cnx: 0, cny: 0, cnz: 0, cpx: 0, cpy: 0, cpz: 0, cbx: 0, cby: 0, cbz: 0, cvi: 0, clt: 0, czip: false, msgT: -9 };
 const PRB = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, px: 0, py: 0, pz: 0, bx: 0, by: 0, bz: 0, vi: 0, lt: 0, zip: false }, EDG = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
 const SW_PT = [.6, .9, 1.2, .38, .24], SW_YW = [0, -.14, .14, -.28, .28, -.45, .45, -.65, .65, -.9, .9], SW_LS = [0, .25, -.25, .5, -.5];
@@ -5472,13 +5619,14 @@ function hookProbe(ox, oy, oz, dx, dy, dz, range, bias, aimed) {
   if (!rayV(ox, oy, oz, dx, dy, dz, range) || RH.x < 0 || RH.z < 0 || RH.x >= WX || RH.z >= WZ || RH.y < 0 || RH.y >= WY) return -1e9;
   const t = RH.t, ax = ox + dx * t, ay = oy + dy * t, az = oz + dz * t, nx = RH.nx, ny = RH.ny, nz = RH.nz, vx = RH.x, vy = RH.y, vz = RH.z;
   const chx = P.x, chy = P.y + 1.3, chz = P.z, d = Math.hypot(ax - chx, ay - chy, az - chz), h = ay - chy, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
-  if (d > HOOK_R || d < 1.2) return -1e9;
+  if (d > HOOK_R || d < 1.2 || ay > LOBBY_Y - 3.5) return -1e9;
   if (ny === 0 && nx * fx + nz * fz < -.5) {
-    // a wall you are facing: up to the ledge above the spot. With no ledge there, a spot you aimed at can still do for a swing
-    if ((aimed ? h > -3.2 : h > .5 && d < 24) && hookLedge(vx, vy, vz, ax, az, nx, nz)) return bias - 3;
+    // Snap to nearby lips only. A tall wall should not steal a shot at a point halfway up it.
+    if ((aimed ? h > -3.2 : h > .5 && d < 24) && hookLedge(vx, vy, vz, ax, az, nx, nz)
+      && (!aimed || PRB.y - ay <= 2.2) && Math.hypot(PRB.x-chx,PRB.y-chy,PRB.z-chz) <= HOOK_R) return bias - 3;
     if (!aimed) return -1e9;
-  } else if (aimed && ny !== 0) {
-    // the underside or the top of a slab, within a couple of metres of an edge that faces you: take it as a shot at that edge.
+  } else if (aimed && ny < 0) {
+    // the underside of a slab, within a couple of metres of an edge that faces you: take it as a shot at that edge.
     // (Seen from a deck below, the edge of the deck above is a sliver; nobody could be asked to hit it.)
     let ne = 0;
     for (let k = 0; k < 4; k++) {
@@ -5489,17 +5637,22 @@ function hookProbe(ox, oy, oz, dx, dy, dz, range, bias, aimed) {
         break;
       }
     }
-    for (let i = 0; i < ne; i++) { const e = EDG[i]; if (hookLedge(vx + e[1] * (e[0] - 1), vy, vz + e[2] * (e[0] - 1), e[3], e[4], e[1], e[2])) return bias - 4; }
+    for (let i = 0; i < ne; i++) { const e = EDG[i]; if (hookLedge(vx + e[1] * (e[0] - 1), vy, vz + e[2] * (e[0] - 1), e[3], e[4], e[1], e[2]) && PRB.y - ay <= 2.2 && Math.hypot(PRB.x-chx,PRB.y-chy,PRB.z-chz) <= HOOK_R) return bias - 4; }
   }
-  // a swing: the hook has to be well overhead, with room under it to hang clear of the ground
-  if (h < 2.2 || d < 3) return -1e9;
-  const px = ax + nx * .45, pz = az + nz * .45, Lt = Math.min(d, ay - surfY(px, pz, ay - .6) - SW_CLR);
-  if (Lt < 2.5 || !clearLine(chx, chy, chz, ax + nx * .08, ay + ny * .08, az + nz * .08)) return -1e9;
-  const clear = hookArc(px, ay, pz, Lt, chx, chy, chz);
-  if (!clear && !aimed) return -1e9;
-  PRB.x = ax; PRB.y = ay; PRB.z = az; PRB.nx = nx; PRB.ny = ny; PRB.nz = nz; PRB.px = px; PRB.py = ay; PRB.pz = pz; PRB.vi = vx * XS + vz * ZS + vy; PRB.lt = Lt; PRB.zip = false;
+  // An intentional shot can reel to an ordinary wall, ceiling or clear
+  // landing point. Only the fallback search needs a full unobstructed arc.
+  if (!aimed && (h < 2.2 || d < 3)) return -1e9;
+  const px = ax + nx * (P.hw + .12), pz = az + nz * (P.hw + .12);
+  if (!clearLine(chx, chy, chz, ax + nx * .08, ay + ny * .08, az + nz * .08)) return -1e9;
+  const floor = ny > 0 ? ay : surfY(px, pz, ay - .15);
+  const Lt = Math.min(d, ay - floor - SW_CLR);
+  if (!aimed && (Lt < 2.5 || !hookArc(px, ay, pz, Lt, chx, chy, chz))) return -1e9;
+  if (ny > 0 && !boxFree(px, ay + .02, pz, P.hw, 1.8)) return -1e9;
+  PRB.x = ax; PRB.y = ay; PRB.z = az; PRB.nx = nx; PRB.ny = ny; PRB.nz = nz;
+  PRB.px = px; PRB.py = ay; PRB.pz = pz; PRB.vi = vx * XS + vz * ZS + vy; PRB.lt = Lt; PRB.zip = false;
+  if (aimed) return bias;
   const f = (ax - chx) * fx + (az - chz) * fz;
-  return Math.min(h, 14) - Math.abs(f - 9) * .3 + (ny < 0 ? 2 : 0) + bias - (clear ? 0 : 48);
+  return Math.min(h, 14) - Math.abs(f - 9) * .3 + (ny < 0 ? 2 : 0) + bias;
 }
 function hookKeep(s) {
   if (s <= SW.best) return;
@@ -5525,28 +5678,94 @@ function hookTry(quiet) {
   if (P.safe) { if (!quiet && T - SW.msgT > 1.5) { SW.msgT = T; toast('The hook is locked until you drop', 1.3); } return false; }
   if (!hookFind()) { if (!quiet && T - SW.msgT > 1.5) { SW.msgT = T; toast('Nothing in reach for the hook', 1.3); } return false; }
   SW.st = 1; SW.on = false; SW.zip = SW.czip; SW.ax = SW.cx; SW.ay = SW.cy; SW.az = SW.cz; SW.nx = SW.cnx; SW.ny = SW.cny; SW.nz = SW.cnz; SW.px = SW.cpx; SW.py = SW.cpy; SW.pz = SW.cpz;
-  SW.bx = SW.cbx; SW.by = SW.cby; SW.bz = SW.cbz; SW.vi = SW.cvi; SW.ft = 0; SW.man = false; SW.ret = 0;
-  SW.fd = Math.max(.08, Math.hypot(SW.ax - P.x, SW.ay - P.y - 1.3, SW.az - P.z) / HOOK_SPD);
+  SW.bx = SW.cbx; SW.by = SW.cby; SW.bz = SW.cbz; SW.vi = SW.cvi; SW.ft = 0;
+  SW.swingable = !SW.zip && SW.clt >= 2.5 && SW.ay - P.y > 3.5; SW.man = false; SW.ret = 0;
+  SW.fd = Math.max(.055, Math.hypot(SW.ax - P.x, SW.ay - P.y - 1.3, SW.az - P.z) / HOOK_SPD);
   sfx('line'); return true;
 }
 // the hook arrives: it bites, unless what it was fired at has gone or you are no longer where it could hold you
 function hookBite() {
   const chx = P.x, chy = P.y + 1.3, chz = P.z, d = Math.hypot(chx - SW.px, chy - SW.py, chz - SW.pz);
-  if (vox[SW.vi] === 0 || d > HOOK_R + 6 || (!SW.zip && SW.py - chy < 1.5) || !(SW.zip ? clearLine(chx, chy, chz, SW.px, SW.py - .55, SW.pz) : clearLine(chx, chy, chz, SW.ax + SW.nx * .08, SW.ay + SW.ny * .08, SW.az + SW.nz * .08))) { hookRelease(0); return; }
-  SW.st = 2; SW.on = true; SW.t = 0; SW.L = d; SW.zt = 0; SW.zd = d + 1; SW.gT = 0; SW.snag = 0; SW.ref = false;
-  const hx = SW.px - chx, hz = SW.pz - chz, hl = Math.hypot(hx, hz);
-  if (hl > .8) { SW.hx = hx / hl; SW.hz = hz / hl; } else { SW.hx = -Math.sin(P.yaw); SW.hz = -Math.cos(P.yaw); }
-  if (SW.zip) SW.Lt = .6;
-  else { SW.Lt = Math.max(2.5, Math.min(d, SW.py - surfY(SW.px, SW.pz, SW.py - .6) - SW_CLR)); if (P.onG) { P.vy = Math.max(P.vy, 3); P.onG = false; P.coyote = 0; } }
+  if (vox[SW.vi] === 0 || d > HOOK_R + 6 || !hookClear(chx, chy, chz)) { hookRelease(0); return; }
+  SW.st = 2; SW.on = true; SW.t = 0; SW.L = d; SW.zt = 0; SW.zd = d + 1; SW.snag = 0;
+  if (SW.swingable) {
+    // A spool limit leaves room below for a wide arc, even over low decks.
+    SW.Lt = Math.max(2.35, Math.min(d * .64, 14, SW.py - surfY(SW.px, SW.pz, SW.py - .15) - SW_CLR));
+    if (P.onG) { P.vy = Math.max(P.vy, 3); P.onG = false; P.coyote = 0; }
+  }
   P.slideT = 0; P.rollT = 0; P.autoSl = false; if (P.stance) { P.stance = 1; setStance(0); }
   sfxAt('clank', SW.ax, SW.ay, SW.az, 1.6);
+}
+function hookClear(x, y, z) {
+  return SW.zip ? clearLine(x, y, z, SW.px, SW.py - .55, SW.pz) :
+    clearLine(x, y, z, SW.ax + SW.nx * .08, SW.ay + SW.ny * .08, SW.az + SW.nz * .08);
+}
+function hookBlocked() {
+  hookRelease(0);
+  if (T - SW.msgT > 1.5) { SW.msgT = T; toast('The cable snagged', 1.2); }
+}
+// The winch drives the player towards the marked surface. Body clearance
+// depends on the surface normal so feet meet floors and heads clear ceilings.
+function hookTow(dt) {
+  const targetY = SW.zip ? SW.py : SW.ny > 0 ? SW.ay + 1.3 :
+    SW.ny < 0 ? SW.ay - .64 : Math.max(SW.ay, surfY(SW.px, SW.pz, SW.ay - .15) + 1.3);
+  const x = SW.px - P.x, y = targetY - P.y - 1.3, z = SW.pz - P.z;
+  const d = Math.hypot(x, y, z);
+  SW.L = d;
+  if (d < (SW.zip ? .54 : .14)) {
+    P.vx = P.vy = P.vz = 0;
+    if (SW.zip) { SW.st = 3; SW.ms = 0; SW.zt = 0; SW.zd = 1e9; SW.t = 0; }
+    else hookRelease(0);
+    return;
+  }
+  SW.zt += dt;
+  if (SW.zt >= .38) {
+    if (SW.zd - d < .1 || SW.t > 6) { hookBlocked(); return; }
+    SW.zt = 0; SW.zd = d;
+  }
+  // Slow down over the last few metres. Keep some lateral inertia at
+  // launch and damp it strongly on approach, regardless of camera heading.
+  const ax = x / d, ay = y / d, az = z / d;
+  const along = P.vx * ax + P.vy * ay + P.vz * az;
+  const speed = Math.min(WINCH, 9 + 76 * SW.t, Math.sqrt(112 * d), d / dt);
+  const keep = Math.exp(-(5.6 + 16 / (d + .5)) * dt);
+  P.vx = (P.vx - ax * along) * keep + ax * speed;
+  P.vy = (P.vy - ay * along) * keep + ay * speed;
+  P.vz = (P.vz - az * along) * keep + az * speed;
+}
+// Constrain only the outward component of the predicted step. Tangential
+// speed carries through the arc. Slack rope exerts no force.
+function hookSwing(dt, wx, wz) {
+  const x = P.x - SW.px, y = P.y + 1.3 - SW.py, z = P.z - SW.pz;
+  const d = Math.hypot(x, y, z);
+  if (d < .01) return;
+  const nx = x / d, ny = y / d, nz = z / d;
+  const along = wx * nx + wz * nz;
+  const push = 13 * dt, drag = Math.exp(-.052 * dt);
+  P.vx = (P.vx + (wx - nx * along) * push) * drag;
+  P.vy = (P.vy - ny * along * push) * drag;
+  P.vz = (P.vz + (wz - nz * along) * push) * drag;
+  const radial = P.vx * nx + P.vy * ny + P.vz * nz;
+  let tx = P.vx - nx * radial, ty = P.vy - ny * radial, tz = P.vz - nz * radial;
+  const scale = Math.min(1, 24 / Math.max(.01, Math.hypot(tx, ty, tz)));
+  tx *= scale; ty *= scale; tz *= scale;
+  const reel = Math.min(14, 8 + 38 * SW.t, Math.max(0, (SW.L - SW.Lt) * 4));
+  SW.L = Math.max(SW.Lt, Math.min(SW.L, d) - reel * dt);
+  const reach = Math.sqrt(Math.max(0, SW.L * SW.L - (tx * tx + ty * ty + tz * tz) * dt * dt));
+  const out = Math.max(-24, Math.min(radial, (reach - d) / dt));
+  P.vx = tx + nx * out; P.vy = ty + ny * out; P.vz = tz + nz * out;
 }
 // kick: 0 just lets go, 2 is the jump-off
 function hookRelease(kick) {
   if (SW.st === 0) return;
   const was = SW.st; SW.rx = was === 1 ? SW.ex : SW.ax; SW.ry = was === 1 ? SW.ey : SW.ay; SW.rz = was === 1 ? SW.ez : SW.az;
-  SW.st = 0; SW.on = false; SW.man = false; SW.cd = .25; SW.ret = .2;
-  if (kick === 2 && was === 2) P.vy = Math.max(P.vy + 4.5, 3);
+  SW.st = 0; SW.on = false; SW.man = false; SW.cd = .16; SW.cand = false; SW.ret = .2;
+  if (kick === 2 && was === 2) {
+    P.vy = Math.min(25, Math.max(P.vy + 4.5, 5.5)); P.onG = false; P.coyote = 0;
+    if (SW.ny === 0 && Math.hypot(P.x - SW.ax, P.z - SW.az) < 1.1) {
+      P.vx += SW.nx * 3.5; P.vz += SW.nz * 3.5;
+    }
+  }
   sfx('unline');
 }
 const PM_HKS = pmat(.035, .035, .2, 0, 0, .04), PM_HKP = [pmat(.022, .12, .022, 0, .045, -.02, 35, 0, 0), pmat(.022, .12, .022, -.039, -.0225, -.02, 35, 0, 120), pmat(.022, .12, .022, .039, -.0225, -.02, 35, 0, 240)];
@@ -5616,28 +5835,52 @@ function hurtPlayer(dmg, sx, sy, sz) {
 function aimAssist(dt) {
   AA.chain -= dt; AA.fr = 1;
   const A = AAL[AA.now()];
-  if (!A || !P.alive || P.safe) { AA.t = null; return; }
-  const ads = P.ads > .5, firing = IN.fire[0] || IN.fire[1], chain = A.chain > 0 && AA.chain > 0 && firing;
+  const touch = INP.mode === 'touch';
+  if (!A || !P.alive || P.safe || (touch && (SW.st || swHeld || SW.ret > 0 || AA.inp > 2.4))) {
+    AA.t = null; return;
+  }
+  const ads = P.ads > .5, firing = IN.fire[0] || IN.fire[1], chain = !touch && A.chain > 0 && AA.chain > 0 && firing;
+  const engaged = ads || firing || IN.adsHold || P.adsOn;
   const cone = (chain ? A.cone * 2 : ads ? A.coneA : A.cone) + (firing ? A.fire : 0), cc = Math.cos(cone), ex = cam.x, ey = cam.y, ez = cam.z, fx = cam.fx, fy = cam.fy, fz = cam.fz, maxD = ads ? 130 : 80;
-  let best = null, bs = 1e9, bx = 0, by = 0, bz = 0;
+  let best = null, bs = 1e9, bx = 0, by = 0, bz = 0, focus = 0, proximity = 0;
+  const eyeY = P.y + Math.min(P.h - .12, P.eye);
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i]; if (!a.alive) continue;
-    const px = ads ? a.hx : a.nx, py = ads ? a.hy : a.ny, pz = ads ? a.hz : a.nz, dx = px - ex, dy = py - ey, dz = pz - ez, d = Math.hypot(dx, dy, dz);
+    let mix = ads ? 1 : 0;
+    if (touch) {
+      // Follow the upper chest, keeping a deliberate sighted headshot intact.
+      const hx = a.hx - ex, hy = a.hy - ey, hz = a.hz - ez, u = hx * fx + hy * fy + hz * fz;
+      const head = ads && u > 0 && Math.hypot(hx - u * fx, hy - u * fy, hz - u * fz) < .16;
+      mix = head ? 1 : ads ? .4 : .27;
+    }
+    const px = lerp(a.nx, a.hx, mix), py = lerp(a.ny, a.hy, mix), pz = lerp(a.nz, a.hz, mix);
+    const dx = px - ex, dy = py - ey, dz = pz - ez, d = Math.hypot(dx, dy, dz);
     if (d > maxD || d < .5) continue;
-    const dot = (dx * fx + dy * fy + dz * fz) / d; if (dot < cc) continue;
-    if (T - a.aaT > .12) { a.aaT = T; a.aaV = clearLine(ex, ey, ez, px, py, pz); }
-    if (!a.aaV) continue;
+    const near = touch && engaged ? clamp(1 - d / 8, 0, 1) : 0;
+    const dot = (dx * fx + dy * fy + dz * fz) / d;
+    if (dot < (near ? Math.cos(cone + .09 * near) : cc)) continue;
+    if (touch) {
+      // Never track through fresh cover or around a third-person camera corner.
+      if (!clearLine(ex, ey, ez, px, py, pz) || (P.view === 3 && !clearLine(P.x, eyeY, P.z, px, py, pz))) continue;
+    } else {
+      if (T - a.aaT > .12) { a.aaT = T; a.aaV = clearLine(ex, ey, ez, px, py, pz); }
+      if (!a.aaV) continue;
+    }
     const sc = Math.acos(Math.min(1, dot)) + (a === AA.t ? -.04 : 0) + d * .0007;
-    if (sc < bs) { bs = sc; best = a; bx = px; by = py; bz = pz; }
+    if (sc < bs) { bs = sc; best = a; bx = px; by = py; bz = pz; focus = mix; proximity = near; }
   }
-  AA.t = best; if (!best) return;
+  AA.t = best; AA.focus = focus;
+  // Keep free look steady while lining up a hook or simply exploring.
+  if (!best || (touch && !engaged)) return;
   const dx = bx - ex, dy = by - ey, dz = bz - ez, eyw = angDiff(Math.atan2(-dx, -dz), P.yaw), ep = Math.atan2(dy, Math.hypot(dx, dz)) - P.pitch, ang = Math.hypot(eyw, ep);
   let s = (chain ? A.chain : ads ? A.sA : firing ? A.sF : A.s0) * (P.adsSnap > 0 ? A.snap : 1) * clamp(1.3 - ang / cone, .3, 1);
-  s /= 1 + AA.inp * 1.3;
+  if (touch) s *= (1.24 + proximity * .62) * clamp((2.4 - AA.inp) / 1.4, 0, 1);
+  s /= 1 + AA.inp * (touch ? .85 : 1.3);
   const k = 1 - Math.exp(-s * dt); P.yaw += eyw * k; P.pitch = clamp(P.pitch + ep * k, -1.35, 1.35);
-  if (ang < .07) AA.fr = A.fr;
+  if (ang < .07) AA.fr = touch ? lerp(A.fr, 1, clamp(AA.inp - .5, 0, 1)) : A.fr;
 }
 function firePlayer(h, wi) {
+  touchShot=0;
   const d = wi.d, dual = !!(P.wi[0] && P.wi[1]), a = P.ads, A = AAL[AA.now()];
   if (P.od <= 0) wi.mag--;
   wi.cd = 60 / d.rpm / (P.od > 0 && !d.pw ? 1.4 : 1); P.kick[h] = 1; P.lastShot = T;
@@ -5646,9 +5889,11 @@ function firePlayer(h, wi) {
   // a little bullet magnetism: near misses bend onto the assisted target
   const t = AA.t;
   if (A && t && t.alive && !d.proj) {
-    const hd = a > .5, px = hd ? t.hx : t.nx, py = hd ? t.hy : t.ny, pz = hd ? t.hz : t.nz;
+    const hd = a > .5, touch = INP.mode === 'touch', mix = touch ? (AA.focus ?? .3) : hd ? 1 : 0;
+    const px = lerp(t.nx, t.hx, mix), py = lerp(t.ny, t.hy, mix), pz = lerp(t.nz, t.hz, mix);
     let ax = px - ox, ay = py - oy, az = pz - oz; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
-    if (ax * dx + ay * dy + az * dz > Math.cos((hd ? A.magA : A.mag) + Math.atan(A.magR / al))) { dx = ax; dy = ay; dz = az; }
+    if ((!touch || clearLine(ox, oy, oz, px, py, pz)) &&
+      ax * dx + ay * dy + az * dz > Math.cos((hd ? A.magA : A.mag) + Math.atan(A.magR / al))) { dx = ax; dy = ay; dz = az; }
   }
   const st = P.stance === 2 ? .6 : P.stance === 1 ? .8 : 1;
   const s = (lerp(d.sp, d.ads, a) * (dual ? 1.7 : 1) * (1 + P.spd * .1) * st * (P.onG ? 1 : 1.5) + P.bloom) * (d.pel > 1 ? 1 : .8);
@@ -5690,10 +5935,12 @@ function playerStep(dt) {
   for (let h = 0; h < 2; h++) P.wi[h] = P.hand[h] >= 0 ? P.inv[P.hand[h]] : null;
   const w0 = P.wi[0], w1 = P.wi[1], wm = w0 || w1, dual = !!(w0 && w1);
   // ---- look (lightly filtered so 60 Hz touch input stays smooth on a 120 Hz screen) ----
-  const k = 1 - Math.exp(-70 * dt), ldx = IN.lx * k, ldy = IN.ly * k; IN.lx -= ldx; IN.ly -= ldy;
+  const finger=INP.mode==='touch';
+  const k = 1 - Math.exp(-(finger?112:70) * dt), ldx = IN.lx * k, ldy = IN.ly * k; IN.lx -= ldx; IN.ly -= ldy;
   // Down the sights the view turns slower by as much as it is zoomed, so a hand's width of movement covers the same width of
   // picture; "Aim speed" scales that to taste. The slow-down near a target (AA.fr) is part of aim assist and goes with it.
-  const zoom = wm ? (dual ? 1.15 : wm.d.zm) : 1.1, zs = lerp(1, .9 / zoom * SET.adsm, P.ads) * AA.fr, sens = SET.sens * zs;
+  const zoom = wm ? (dual ? 1.15 : wm.d.zm) : 1.1, zs = lerp(1, .9 / zoom * (finger?DDTouch.config.aim:SET.adsm), P.ads) * AA.fr,
+    sens=(finger?DDTouch.config.look:SET.sens)*zs;
   // The mouse is not filtered at all: every count it reports turns the view this frame, by the same amount each time.
   const ms = SET.msens * zs, mdx = IN.mlx * ms, mdy = IN.mly * ms * (SET.minv ? -1 : 1); IN.mlx = IN.mly = 0;
   const tdx = ldx * sens + mdx, tdy = ldy * sens + mdy;
@@ -5710,7 +5957,7 @@ function playerStep(dt) {
   let mx = IN.mx, mz = IN.mz; const ml0 = Math.hypot(mx, mz), ml = Math.min(1, ml0); if (ml0 > 1) { mx /= ml0; mz /= ml0; }
   const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw), wx = cy * mx - sy * mz, wz = -sy * mx - cy * mz, hs = Math.hypot(P.vx, P.vz), roped = SW.st >= 2;
   const wantAds = (P.adsOn || IN.adsHold) && P.rollT <= 0;
-  P.spr = (ml0 > .92 || IN.sprint) && mz > .4 && P.stance === 0 && !wantAds && P.rollT <= 0 && P.slideT <= 0;
+  P.spr = (finger ? IN.sprint && !IN.fire[0] && !IN.fire[1] : ml0 > .92 || IN.sprint) && mz > .4 && P.stance === 0 && !wantAds && P.rollT <= 0 && P.slideT <= 0;
   if (IN.jumpP) P.jumpBuf = .13; P.jumpBuf -= dt; P.coyote = P.onG ? .1 : P.coyote - dt; P.rollCd -= dt; P.knifeCd -= dt; if (P.thr > 0) P.thr = Math.max(0, P.thr - dt * 3.4);
   if (IN.rollP && P.rollT <= 0 && P.rollCd <= 0 && P.onG && P.slideT <= 0 && !roped) {
     P.rollK = P.stance === 2 ? 1 : 0; P.rollDur = P.rollT = P.rollK ? .42 : .46;
@@ -5741,7 +5988,10 @@ function playerStep(dt) {
     P.slideT -= dt; const dec = (P.slideT > 1 ? 0 : 9.5 + Math.max(0, hs - 11) * 1.7) * dt, ns = Math.max(0, hs - dec);
     if (hs > 0) { P.vx *= ns / hs; P.vz *= ns / hs; } P.vx += wx * 1.6 * dt; P.vz += wz * 1.6 * dt;
     if (ns < 3.8 || P.slideT <= 0 || !P.onG && P.vy < -6) { P.slideT = 0; setStance(1); if (P.autoSl) { P.autoSl = false; setStance(0); } }
-  } else if (P.onG) { const q = 1 - Math.exp(-(ml > .05 ? 14 : 11) * dt); P.vx += (wx * maxS * ml - P.vx) * q; P.vz += (wz * maxS * ml - P.vz) * q; }
+  } else if (P.onG && !roped) {
+    const q = 1 - Math.exp(-(ml > .05 ? 14 : 11) * dt), speed = maxS * (INP.mode === 'touch' ? 1 : ml);
+    P.vx += (wx * speed - P.vx) * q; P.vz += (wz * speed - P.vz) * q;
+  }
   else if (!roped && ml > .05) {
     // steer in the air without losing momentum; in a long drop you can lean a good way across. Up on the tower, steering alone
     // never carries you out over the rails: for that you have to jump them
@@ -5760,75 +6010,50 @@ function playerStep(dt) {
   const wasG = P.onG, ox = P.x, oz = P.z;
   // ---- the hook ----
   let ex = 0, ey = 0, ez = 0; SW.cd -= dt; if (SW.ret > 0) SW.ret -= dt;
-  if (swHeld) { SW.pt += dt; if (SW.pt > .4 && SW.own && SW.st > 0) SW.man = true; }   // still holding the button you fired it with: you stay on the cable until you let go
+  if (swHeld && SW.own && SW.st > 0) {
+    SW.pt += dt;
+    if (SW.pt >= .22 && SW.swingable) SW.man = true;
+  }
   if (SW.st === 1) { SW.ft += dt; if (vox[SW.vi] === 0) hookRelease(0); else if (SW.ft >= SW.fd) hookBite(); }
   if (SW.st === 2) {
     SW.t += dt;
-    const chx = P.x, chy = P.y + 1.3, chz = P.z;
-    let dx = chx - SW.px, dy = chy - SW.py, dz = chz - SW.pz; const dist = Math.hypot(dx, dy, dz) || 1; dx /= dist; dy /= dist; dz /= dist;
-    if (vox[SW.vi] === 0 || dist > HOOK_R + 8) hookRelease(0);
-    else {
-      // the winch takes the cable in to its working length for a swing, or all the way for a haul. It eases in and out.
-      // A haul comes in fast. The take-up for a swing is gentler and slows before it stops, so that it lifts you rather than throws you.
-      const rem = SW.L - SW.Lt; let reel = 0;
-      if (rem > 0) { const nl = Math.max(SW.Lt, SW.L - (SW.zip ? Math.min(WINCH, 2 + SW.t * 30, 1.2 + rem * 5) : Math.min(5, 1.5 + SW.t * 20, 1 + rem * 2.2)) * dt); reel = (SW.L - nl) / dt; SW.L = nl; if ((frameNo & 7) === 0) sfx('winch', .9); }
-      // The cable only pulls. It gives a little as it takes your weight, so the catch is firm rather than a jolt, and it
-      // soaks up whatever speed is stretching it.
-      const x = dist - SW.L;
-      if (x > 0) {
-        const u = P.vx * dx + P.vy * dy + P.vz * dz + reel, sg = Math.min(140 * x, 220) * dt, dv = sg + (u > 0 ? u * (1 - Math.exp(-14 * dt)) : Math.max(u * (1 - Math.exp(-5 * dt)), -sg));
-        P.vx -= dx * dv; P.vy -= dy * dv; P.vz -= dz * dv;
-        if (x > 1.2) { const c = x - 1.2; ex = -dx * c; ey = -dy * c; ez = -dz * c; const v2 = P.vx * dx + P.vy * dy + P.vz * dz; if (v2 > 0) { P.vx -= dx * v2; P.vy -= dy * v2; P.vz -= dz * v2; } }
-        if (P.onG) { const pull = Math.min(x, WINCH * dt); ex -= dx * pull; ez -= dz * pull; }   // still on your feet: it drags you along until it lifts you
-      }
-      if (SW.zip) {
-        // hauled up to a ledge. The swing in against the wall dies away quickly; once you are up under the lip, you climb over
-        const kq = Math.exp(-2.5 * dt); P.vx *= kq; P.vz *= kq;
-        let stuck = false; SW.zt += dt; if (SW.zt > .4) { stuck = SW.zd - dist < .12; SW.zt = 0; SW.zd = dist; }
-        if (dist < .95 || (stuck && dist < 2.8 && Math.hypot(P.x - SW.px, P.z - SW.pz) < .6)) { SW.st = 3; SW.ms = 0; SW.zt = 0; SW.zd = 1e9; SW.t = 0; }
-        else if (stuck || SW.t > 9) { hookRelease(0); SW.cd = .8; if (stuck && T - SW.msgT > 1.5) { SW.msgT = T; toast('The cable snagged', 1.2); } }
-      } else {
-        // lean into the swing with the stick: a small push across the cable, nothing like enough to fly
-        const sp = Math.hypot(P.vx, P.vy, P.vz);
-        if (ml > .15 && sp < 9.5) { const l = Math.hypot(wx, wz) || 1, ix = wx / l, iz = wz / l, ar = ix * dx + iz * dz, ac = 1.8 * ml * dt; P.vx += (ix - dx * ar) * ac; P.vy -= dy * ar * ac; P.vz += (iz - dz * ar) * ac; }
-        const kd = 1 - .1 * dt; P.vx *= kd; P.vy *= kd; P.vz *= kd;
-        // a cable cannot pass through things: if something comes between you and the hook, it lets go
-        const lx2 = SW.ax - chx, ly2 = SW.ay - chy, lz2 = SW.az - chz, la = Math.hypot(lx2, ly2, lz2) || 1;
-        if (la > 1.2 && rayV(chx, chy, chz, lx2 / la, ly2 / la, lz2 / la, la - .7)) SW.snag += dt; else SW.snag = 0;
-        if (P.onG && SW.L <= SW.Lt + .05) SW.gT += dt; else SW.gT = 0;
-        if (P.sp3 < .9) SW.zt += dt; else SW.zt = 0;
-        const along = (P.x - SW.px) * SW.hx + (P.z - SW.pz) * SW.hz, vf = P.vx * SW.hx + P.vz * SW.hz;
-        // Would letting go here drop you off the tower? Not if you are inside the rails and will still be in a moment, nor if
-        // you have been hanging still for a while with something under you (the top of a swing does not count as still).
-        // Otherwise the hook holds on until the swing has brought you back in.
-        const hh = Math.max(0, P.y - wyOf(YD(layerOf(P.y)))), tl = Math.min(2.4, (P.vy + Math.sqrt(P.vy * P.vy + 29 * hh)) / 14.5 + .15);   // about how long until you are down
-        let safe = Math.abs(P.x) < RIM && Math.abs(P.z) < RIM && Math.abs(P.x + P.vx * tl) < RIM - .6 && Math.abs(P.z + P.vz * tl) < RIM - .6;
-        if (!safe && SW.zt > .9) { const g = surfY(P.x, P.z, P.y + .2); safe = g > LAVA_Y + .3 && g > P.y - 20; }
-        if (SW.snag > .35 && safe) { hookRelease(0); if (T - SW.msgT > 1.5) { SW.msgT = T; toast('The cable snagged', 1.2); } }
-        else if (SW.gT > .3 && safe) hookRelease(0);   // back on your feet
-        else if (!SW.man && SW.t > .45) {
-          // a tap: it lets go by itself at the top of the forward swing, or when you are left hanging
-          if ((x > -.25 && vf > 0 && P.vy > 0 && Math.atan2(along, SW.py - chy) > SW_ANG) || (along > .6 && vf > 0 && vf < 1.6 && P.vy < .8 && SW.t > .8) || (SW.zt > .9 && SW.t > 1.2) || SW.t > 12 || SW.ref) {
-            if (safe) hookRelease(0); else { if (!SW.ref && T - SW.msgT > 1.5) { SW.msgT = T; toast('Holding on: let go here and you are off the tower', 1.8); } SW.ref = true; }
-          }
-        }
-      }
+    const d = Math.hypot(P.x - SW.ax, P.y + 1.3 - SW.ay, P.z - SW.az);
+    if (vox[SW.vi] === 0 || d > HOOK_R + 8) hookRelease(0);
+    else if (!hookClear(P.x, P.y + 1.3, P.z)) {
+      SW.snag += dt; if (SW.snag > .11) hookBlocked();
+    } else {
+      SW.snag = 0;
+      // While a press may still become a hold, don't brake a running start.
+      const swinging = SW.swingable && swHeld && SW.own;
+      if (swinging) hookSwing(dt, wx, wz); else hookTow(dt);
+      if (SW.st === 2 && (!swinging || SW.L > SW.Lt + .15) &&
+        Math.floor(SW.t * 7) !== Math.floor((SW.t - dt) * 7)) sfx('winch', .65);
     }
-  } else if (SW.st === 3) {
-    // over the ledge: straight up the column you were hanging in, then in over the edge to the standing spot
-    SW.t += dt; P.vx = 0; P.vy = 0; P.vz = 0;
-    if (SW.ms === 0) { ey = Math.min(SW.by - P.y, 4.2 * dt); ex = clamp(SW.px - P.x, -2.5 * dt, 2.5 * dt); ez = clamp(SW.pz - P.z, -2.5 * dt, 2.5 * dt); if (SW.by - P.y < .03) SW.ms = 1; }
-    else {
-      const qx = SW.bx - P.x, qz = SW.bz - P.z, ql = Math.hypot(qx, qz), st = Math.min(ql, 3.6 * dt); if (ql > 1e-4) { ex = qx / ql * st; ez = qz / ql * st; }
-      ey = Math.max(0, SW.by - P.y);
-      if (ql < .1) { hookRelease(0); SW.cd = .15; }
+  } else if (SW.st === 3 && vox[SW.vi] === 0) hookRelease(0);
+  else if (SW.st === 3) {
+    // Stay outside the wall until the feet clear the lip, then move in.
+    SW.t += dt; P.vx = P.vy = P.vz = 0;
+    if (SW.ms === 0) {
+      ey = clamp(SW.by - P.y, -6 * dt, 8.2 * dt);
+      ex = clamp(SW.px - P.x, -5 * dt, 5 * dt);
+      ez = clamp(SW.pz - P.z, -5 * dt, 5 * dt);
+      if (SW.by - P.y < .03) SW.ms = 1;
+    } else {
+      const qx = SW.bx - P.x, qz = SW.bz - P.z, ql = Math.hypot(qx, qz), step = Math.min(ql, 6.2 * dt);
+      if (ql > 1e-4) { ex = qx / ql * step; ez = qz / ql * step; }
+      ey = clamp(SW.by - P.y, 0, 8.2 * dt);
+      if (ql < .08) hookRelease(0);
     }
-    if (SW.st === 3) { SW.zt += dt; const pr = Math.max(0, SW.by - P.y) + Math.hypot(SW.bx - P.x, SW.bz - P.z); if (SW.zt > .35) { if (SW.zd - pr < .08) { hookRelease(0); SW.cd = .6; } SW.zt = 0; SW.zd = pr; } }
+    if (SW.st === 3) {
+      SW.zt += dt;
+      const pr = Math.max(0, SW.by - P.y) + Math.hypot(SW.bx - P.x, SW.bz - P.z);
+      if (SW.zt > .35) { if (SW.zd - pr < .08) hookBlocked(); SW.zt = 0; SW.zd = pr; }
+    }
   }
   if (!P.onG) { const hv = Math.hypot(P.vx, P.vz); if (hv > 17) { const k2 = 1 - Math.min(.7, (hv - 17) * .05) * dt; P.vx *= k2; P.vz *= k2; } }
   const pvx = P.vx, pvz = P.vz, oy = P.y, fl = P.onG ? 0 : Math.max(Math.hypot(P.vx, P.vz), P.sp3); P.slip = SW.st === 3 ? 0 : fl > 10 ? 2 : fl > 6 ? 1 : 0; P.smashed = 0;
   moveEnt(P, P.vx * dt + ex, P.vy * dt + ey, P.vz * dt + ez, true);
-  if (SW.st === 2 && !SW.zip && P.hitWall) { if (P.vx === 0 && Math.abs(pvx) > 3) P.vx = -pvx * .3; if (P.vz === 0 && Math.abs(pvz) > 3) P.vz = -pvz * .3; }   // push off a wall you swing into
+  if (SW.st === 2 && SW.man && P.hitWall) { if (P.vx === 0 && Math.abs(pvx) > 3) P.vx = -pvx * .3; if (P.vz === 0 && Math.abs(pvz) > 3) P.vz = -pvz * .3; }   // push off a wall you swing into
   if (P.smashed) { const hv = Math.hypot(pvx, pvz) || 1; carveFx(pvx / hv, .3, pvz / hv, 7, 1.3); sfx(P.smashed === M.LEAF ? 'dirt' : 'wood', 1.4); if (P.smashed !== M.LEAF) { P.vx *= .88; P.vz *= .88; shake = Math.min(1.6, shake + .25 * SHAKE); } }   // went through branches or thin timber
   P.sp3 = damp(P.sp3, Math.hypot(P.x - ox, P.y - oy, P.z - oz) / Math.max(dt, 1e-4), 9, dt);   // how fast you are really moving, hauls included
   if (wasG && !P.onG && P.vy <= 0 && SW.st < 2 && snapDown(P)) P.onG = true;
@@ -6293,6 +6518,68 @@ function render(focusX, focusY, focusZ) {
   postEnd(cut, cutR);
 }
 const STATS = { chunks: 0, quads: 0, shq: 0, sim: 0, ren: 0, hud: 0 };
+
+// Touch calculations used in both the tower and the Foundry. All distances
+// are CSS pixels, independent of render resolution and device pixel ratio.
+const DDTouch = window.DDTouch = (() => {
+  const saved=(key,def,lo,hi)=>{
+    const value=Number(store.get(key,def));
+    return Number.isFinite(value)?clamp(value,lo,hi):def;
+  };
+  const config={
+    look:saved('dd_touch_turn',saved('dd_sens',1,.5,2),.4,2),
+    aim:saved('dd_touch_ads',saved('dd_adsm',.9,.5,1.5),.4,1.6),
+    radius:saved('dd_touch_radius',48,34,68),
+    sprint:store.get('dd_touch_sprint','1')!=='0',
+    fast:store.get('dd_touch_fast','1')!=='0'
+  };
+  const sat=x=>Math.max(0,Math.min(1,x));
+  const smooth=x=>(x=sat(x),x*x*(3-2*x));
+  function start(x,y,time) {return {x,y,t:time,vel:0,started:false}}
+  function swipe(p,x,y,time,width,height,ads=0){
+    const dx=x-p.x,dy=y-p.y,dist=Math.hypot(dx,dy);
+    if(!dist)return {dx:0,dy:0,speed:0};
+    // Ignore contact jitter only before the drag starts. A slow, deliberate
+    // correction of a fraction of a pixel then still reaches the sights.
+    if(!p.started&&dist<1.25)return {dx:0,dy:0,speed:0};
+    const elapsed=clamp((time-p.t)||12,3,55);
+    const short=clamp(Math.min(width,height),300,610);
+    const speed=dist*390/short/elapsed;
+    p.vel=p.started?p.vel+(speed-p.vel)*(1-Math.exp(-elapsed/21)):speed;
+    p.x=x;p.y=y;p.t=time;p.started=true;
+    // Small adjustments get finer control. A deliberate rapid swipe turns
+    // nearly half a circle without lifting the thumb. Aim stays more linear.
+    const fine=.56+.44*smooth((p.vel-.04)/.48);
+    const flick=config.fast?.51*smooth((p.vel-.48)/1.05)*(1-.84*ads):0;
+    const gain=(fine+flick)*2.32/short;
+    return {dx:dx*gain,dy:dy*gain*.83,speed:gain*dist*1000/elapsed};
+  }
+  function stick(x,y){
+    return {ox:x,oy:y,x,y,u:0,v:0,run:false};
+  }
+  function steer(p,x,y){
+    const r=config.radius,dx=x-p.ox,dy=y-p.oy,dist=Math.hypot(dx,dy),len=dist||1;
+    // Let the base follow an oversized drag. Reversing then takes one
+    // stick travel rather than all the way back to the original press.
+    const extra=Math.max(0,dist-r);
+    p.ox+=dx/len*extra;p.oy+=dy/len*extra;
+    p.x=x;p.y=y;
+    const raw=sat((dist/r-.095)/.905);
+    const reach=raw*(.76+.24*raw);
+    p.u=dx/len*reach;p.v=-dy/len*reach;
+    p.run=config.sprint&&reach>(p.run?.72:.92)&&p.v>(p.run?.39:.56);
+    return p;
+  }
+  function drawStick(p,base,knob,run){
+    const r=config.radius;
+    base.hidden=knob.hidden=false;
+    base.style.width=base.style.height=(2*r)+'px';
+    base.style.transform='translate('+(p.ox-r)+'px,'+(p.oy-r)+'px)';
+    knob.style.transform='translate('+(p.ox+p.u*r-21)+'px,'+(p.oy-p.v*r-21)+'px)';
+    base.classList.toggle('running',!!run);
+  }
+  return {config,swipe,start,stick,steer,drawStick,level:()=>AA.lv};
+})();
 
 // Names are local save slots. Keep the old anonymous locker intact when the
 // first player claims it. A second name always starts with an empty locker.
@@ -6938,7 +7225,7 @@ function startRaid() {
   audioInit(); mapUsed = true; played = true; regenT = -1;
   actors.length = 0; pickups.length = 0; projs.length = 0; caches.length = 0; strikes.length = 0; beams.length = 0;
   pLife.fill(0); bLife.fill(0); tOn.fill(0); shake = 0;
-  resetPlayer();
+  resetFingers();resetPlayer();
   // the kit from the locker: guns into their slots, a long gun straight to hand, extra knives on top of the standard one
   const kit = kitTake();
   for (const g of kit.guns) P.inv[g[0]] = mkW(g[1]);
@@ -6946,10 +7233,10 @@ function startRaid() {
   if (P.inv[0] || P.inv[1]) { const s = P.inv[0] ? 0 : 1; P.hand[0] = s; P.wi[0] = P.inv[s]; }
   drop.t = 30; drop.open = false; drop.openT = 0; drop.msgT = -9;
   navFlood(P.x, P.z, NLAY - 1); for (let L = 1; L < NLAY; L++) dropFlood(L, P.x, P.z); navT = .4;
-  // lookouts first, then soldiers on every level, zombies on the decks below the top one
+  // Place the lookout patrols and the Scorched before the drop.
   let ns = 0; for (const s of sentrySpots) if (ns < 5) { spawnSoldier(s[0], s[1], s[2], true); ns++; }
   for (let L = 0; L < NLAY; L++) for (let i = 0; i < (L ? 3 : 2); i++) { const p = freeSpot(6, 60, rr(-25, 25), rr(-25, 25), L); if (p && !(L === NLAY - 1 && Math.hypot(p[0], p[2]) < 13)) spawnSoldier(p[0], p[1], p[2]); }
-  for (let L = 1; L < NLAY - 1; L++) { const p = freeSpot(6, 60, rr(-25, 25), rr(-25, 25), L); if (p) spawnZombie(p[0], p[1], p[2]); }
+  seedScorched();
   resetBag();placeChests();bagUpdate();
   spawnGuns();
   stormR = 76; exitT = 0; zT = 20; killT = -9; multi = 0; streak = 0; bestStreak = 0; lavaT = 0;
@@ -6963,7 +7250,7 @@ function endRaid(ok, why) {
   if (mode !== 'play') return;
   if (PAUSE.on) pauseSet(false);
   finReset();
-  mode = 'end'; stage.classList.remove('play'); SW.st = 0; SW.on = false; SW.man = false; swHeld = false; fireBtn = mouseL = mouseR = false; IN.fire[0] = IN.fire[1] = false; P.adsOn = false; AA.t = null;
+  resetFingers();mode = 'end'; stage.classList.remove('play'); SW.st = 0; SW.on = false; SW.man = false; swHeld = false; fireBtn = mouseL = mouseR = false; IN.fire[0] = IN.fire[1] = false; P.adsOn = false; AA.t = null;
   // what the raid came to: out alive, the cash and the guns you carry are banked; down, the kit you took in is gone
   const rep = { ok: !!ok, why: why || '', cash: P.cash, loot: P.loot, bounty: P.bounty, kills: P.kills, best: bestStreak, used: streakUses, time: P.raidT, guns: [], knives: 0, lost: null };
   bagBank(rep);
@@ -6984,7 +7271,7 @@ function onDefeat(a, src, head) {
   P.kills++; streak++; if (streak > bestStreak) bestStreak = streak;
   const gain = a.kind === K_SOL ? 120 : 30; P.cash += gain; P.bounty += gain;
   multi = T - killT < 3.5 ? multi + 1 : 1; killT = T;
-  feed((head ? 'Headshot. ' : '') + (a.kind === K_SOL ? 'Raider' : 'Scorched') + ' down +$' + gain + '  ·  +100 XP');
+  feed((head ? 'Headshot. ' : '') + (a.kind === K_SOL ? 'Raider' : 'Zombie') + ' down +$' + gain + '  ·  +100 XP');
   if (multi >= 2) big(['', '', 'Double', 'Triple', 'Multi', 'Rampage'][Math.min(5, multi)] + (multi < 5 ? ' takedown' : ''));
   sfx(head ? 'head' : 'kill'); AA.chain = .6; crowdSay('kill');
   earnStreak();
@@ -7023,7 +7310,11 @@ function raidStep(dt) {
     if (n !== b && n <= 5 && n > 0) { sfx('tick'); if (!P.left) big(String(n)); }   // the last five seconds are counted down on screen
     if (drop.t <= 0) { drop.open = true; drop.openT = 0; openLobby(); sfx('trap'); if (!P.left) { big('The floor is open'); shake = Math.min(1.6, shake + .6 * SHAKE); } }
   } else drop.openT += dt;
-  if (!P.left && P.y < LOBBY_Y - 1.5) { P.left = true; P.leftT = P.raidT; P.safe = false; big('Weapons free'); toast('Search marked cases for gear. Open Pack to equip weapons and use supplies.', 4.5); }
+  if (!P.left && P.y < LOBBY_Y - 1.5) {
+    P.left = true; P.leftT = P.raidT; P.safe = false;
+    tryScorchedSpawn(true);
+    big('Weapons free'); toast('Lime dots are zombies. Search cases for weapons and supplies.', 3.2);
+  }
   if (P.left && !P.hot && P.raidT - P.leftT > 2.5) P.hot = true;
   if (drop.open && drop.openT > 4 && P.y > LOBBY_Y - 3) {
     P.safe = false; if (!P.left) { P.left = true; P.leftT = P.raidT; }
@@ -7103,9 +7394,38 @@ function radar() {
   for (const a of actors) if (a.alive && (all || lv(a.y))) {
     const d = Math.hypot(a.x - P.x, a.z - P.z);
     if (a.kind === K_SOL) { if (all || d < 24 || T - (a.ai.shotT || -9) < 2.5) dot(a.x, a.z, '#ff3b30', 5); }
-    else if (all || d < 30) dot(a.x, a.z, '#b9d65a', 3.5);
+    else if (all || d < 30) {dot(a.x,a.z,'#162306',8);dot(a.x,a.z,'#bfff39',6)}
   }
   g.fillStyle = '#fff'; g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c - 6, c + 6); g.lineTo(c + 6, c + 6); g.fill(); g.restore();
+}
+// Keep the two nearest visible threats legible against the orange arena.
+function dangerHud(){
+  const zs=$('zombie-labels').children, cable=$('cable-state');
+  const visible=[];
+  if(!P.safe&&!FIN.on)for(const a of actors){
+    if(!a.alive||a.kind!==K_ZOM)continue;
+    const d=Math.hypot(a.x-P.x,a.y-P.y,a.z-P.z);
+    if(d>22||!project(a.hx,a.hy+.38,a.hz)||SCR.x<28||SCR.x>VIEW.w-28||SCR.y<35||SCR.y>VIEW.h-42)continue;
+    if(!clearLine(cam.x,cam.y,cam.z,a.hx,a.hy,a.hz))continue;
+    visible.push({x:SCR.x,y:SCR.y,d})
+  }
+  visible.sort((a,b)=>a.d-b.d);
+  let n=0,first=null;
+  for(const v of visible){
+    if(n>=zs.length)break;
+    if(first&&Math.abs(first.x-v.x)<90&&Math.abs(first.y-v.y)<26)continue;
+    const tag=zs[n++];
+    tag.hidden=false;setT(tag,'ZOMBIE  '+Math.round(v.d)+' m');
+    tag.style.transform='translate('+Math.round(v.x)+'px,'+Math.round(v.y)+'px) translate(-50%,-100%)';
+    if(!first)first=v;
+  }
+  while(n<zs.length)zs[n++].hidden=true;
+  cable.hidden=!SW.st||FIN.on;
+  if(!cable.hidden){
+    const m=Math.max(0,Math.round(Math.hypot(SW.ax-P.x,SW.ay-P.y-1.3,SW.az-P.z)));
+    const action=SW.st===1?'HOOK':SW.st===3?'CLIMB':SW.man&&!SW.zip?'SWING':'PULL';
+    setT(cable,action+'  /  '+m+' m');
+  }
 }
 const barEl = [];
 function barBuild() {
@@ -7124,6 +7444,7 @@ function hud(dt) {
   if (hmT > 0 && (hmT -= dt) <= 0) $('hm').style.opacity = 0;
   for (let i = feedL.length - 1; i >= 0; i--) { const f = feedL[i]; f.t -= dt; if (f.t <= 0) { f.el.remove(); feedL.splice(i, 1); } else if (f.t < .4) f.el.style.opacity = 0; }
   if (mode !== 'play') return;
+  dangerHud();
   const w = P.wi[0] || P.wi[1], dual = !!(P.wi[0] && P.wi[1]), cr = $('cross'), lk = $('lock');
   const sights = !!w && !dual && P.ads > .75 && P.view === 1;   // down the iron sights: the gun's own sights take over from the crosshair
   const foc = VIEW.h / (2 * cam.tanV), gap = (5 + (w ? (lerp(w.d.sp, w.d.ads, P.ads) * (dual ? 1.7 : 1) * (1 + P.spd * .1) + P.bloom) : .012) * 2.02 * foc).toFixed(0) + 'px';   // foc: css pixels for a slope of one, so the gap shows the spread whatever the screen and the zoom
@@ -7142,7 +7463,7 @@ function hud(dt) {
   const L = layerOf(P.y);
   setT($('lvl'), P.y > LOBBY_Y - 3 ? 'Drop zone, ' + Math.round(P.y) + ' m up' : L === 0 ? 'Slag pit: exits here' : TH[mapInfo.th[L]].n + ', deck ' + L + ' of 4');
   let ns = 0, nz = 0; for (const a of actors) if (a.alive) { if (a.kind === K_SOL) ns++; else nz++; }
-  setT($('foes'), ns + ' raiders, ' + nz + ' scorched');
+  setT($('foes'), ns + ' raiders, ' + nz + (nz===1?' zombie':' zombies'));
   const hp = $('hp'), hv = Math.max(0, Math.ceil(P.hp)); if (hp._v !== hv) { hp._v = hv; hp.firstElementChild.style.width = hv + '%'; hp.firstElementChild.style.background = hv < 30 ? 'var(--hot)' : P.od > 0 ? 'var(--acc)' : 'var(--ok)'; hp.lastElementChild.textContent = hv; }
   let am = '';
   for (const h of [0, 1]) { const wi = P.wi[h]; if (wi) am += (am ? '\n' : '') + (dual ? (h ? 'L ' : 'R ') : '') + wi.d.n + '  ' + (wi.rl > 0 ? 'reloading' : (P.od > 0 && !wi.d.pw ? '∞' : wi.mag) + ' / ' + wi.res); }
@@ -7154,6 +7475,7 @@ function hud(dt) {
   }
   streakHUD();
   $('bads').classList.toggle('on', P.adsOn); const bc = $('bcrouch'); bc.classList.toggle('on', P.stance > 0); setT(bc, P.stance === 2 ? 'Prone' : 'Crouch');
+  if(joystick)jb.classList.toggle('running',!!P.spr);
   $('odv').style.opacity = P.od > 0 ? 1 : 0; $('bswing').classList.toggle('on', SW.st > 0);
   const bk = $('bknife'); setT(bk, MEL.tgt ? (MEL.weak ? 'Finish' : 'Strike') : 'Knife ' + P.knives); bk.classList.toggle('off', P.knives < 1 && !MEL.tgt); bk.classList.toggle('on', !!MEL.tgt && MEL.weak);
   hintTick(dual);
@@ -7161,8 +7483,31 @@ function hud(dt) {
 }
 
 // ---- input ----
-let fireBtn = false, mouseL = false, mouseR = false, noLock = false, jid = null, jx = 0, jy = 0, lid = null, lx0 = 0, ly0 = 0, fid = null, fx0 = 0, fy0 = 0, crDown = false, crT = 0;
-const K = {}, jo = [0, 0], look = $('look'), joy = $('joy'), jb = $('jb'), jk = $('jk');
+let fireBtn=false, mouseL=false, mouseR=false, noLock=false, jid=null, jx=0, jy=0, lid=null, fid=null, crDown=false,crT=0;
+const K={},look=$('look'),joy=$('joy'),jb=$('jb'),jk=$('jk');
+const swipes=new Map();
+let joystick=null,touchShot=0;
+function captureFinger(el,e){
+  try{el.setPointerCapture(e.pointerId)}catch{}
+}
+function beginPan(el,e){
+  const p=DDTouch.start(pX(e),pY(e),e.timeStamp);
+  swipes.set(e.pointerId,p);
+  captureFinger(el,e);
+}
+function pan(e){
+  const p=swipes.get(e.pointerId);if(!p||PAUSE.on||mode!=='play')return;
+  const d=DDTouch.swipe(p,pX(e),pY(e),e.timeStamp,VIEW.w,VIEW.h,P.ads||0);
+  IN.lx+=d.dx;IN.ly+=d.dy;
+}
+function resetFingers(){
+  swipes.clear();joystick=null;touchShot=0;crDown=false;crId=null;
+  IN.jumpP=IN.rollP=IN.crouchP=IN.proneP=IN.reloadP=IN.pickP=IN.knifeP=false;
+  jx=jy=0;fireBtn=false;fid=lid=jid=swId=null;
+  IN.lx=IN.ly=0;IN.fire[0]=IN.fire[1]=false;
+  jb.hidden=jk.hidden=true;bf.classList.remove('on');
+  if(swHeld)hookUp();
+}
 // where a pointer is, and how far it moved, along the stage's own axes (they are the page's, unless the stage is drawn turned)
 const pX = e => VIEW.turn ? e.clientY : e.clientX, pY = e => VIEW.turn ? -e.clientX : e.clientY;
 const mvX = e => VIEW.turn ? e.movementY : e.movementX, mvY = e => VIEW.turn ? -e.movementX : e.movementY;
@@ -7200,51 +7545,97 @@ look.onpointerdown = e => {
     else grabMouse();
     return;
   }
-  if (lid !== null) return; lid = e.pointerId; try { look.setPointerCapture(lid); } catch (er) { } lx0 = pX(e); ly0 = pY(e);
+  if(lid!==null)return;
+  lid=e.pointerId;beginPan(look,e);
 };
 look.onpointermove = e => {
-  if (e.pointerType === 'mouse') {
-    if (document.pointerLockElement === look || (noLock && e.buttons)) mouseLook(mvX(e), mvY(e)); return;
+  if(e.pointerType==='mouse'){
+    if (document.pointerLockElement===look||(noLock&&e.buttons))mouseLook(mvX(e),mvY(e));
+  } else if(e.pointerId===lid)pan(e);
+};
+look.onpointerup=look.onpointercancel=e=>{
+  if(e.pointerType==='mouse'){
+    if(e.button===0)mouseL=false;if(e.button===2)mouseR=false;
+    if(e.button===1)hookUp();if(e.type==='pointercancel')mouseL=mouseR=false;
+    return;
   }
-  if (e.pointerId !== lid) return; IN.lx += (pX(e) - lx0) * .0046; IN.ly += (pY(e) - ly0) * .0046; lx0 = pX(e); ly0 = pY(e);
+  if(e.pointerId===lid){lid=null;swipes.delete(e.pointerId)}
 };
-look.onpointerup = look.onpointercancel = e => { if (e.pointerType === 'mouse') { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; if (e.button === 1) hookUp(); if (e.type === 'pointercancel') mouseL = mouseR = false; return; } if (e.pointerId === lid) lid = null; };
-joy.onpointerdown = e => {
-  if (e.pointerType === 'mouse') return look.onpointerdown(e);
-  if (jid !== null) return; jid = e.pointerId; try { joy.setPointerCapture(jid); } catch (er) { } const p = rel(e); jo[0] = p[0]; jo[1] = p[1];
-  jb.hidden = jk.hidden = false; jb.style.transform = 'translate(' + (p[0] - 48) + 'px,' + (p[1] - 48) + 'px)'; jk.style.transform = 'translate(' + (p[0] - 23) + 'px,' + (p[1] - 23) + 'px)';
+look.onlostpointercapture=e=>{if(e.pointerType!=='mouse')look.onpointerup(e)};
+joy.onpointerdown=e=>{
+  if(e.pointerType==='mouse'||jid!==null)return look.onpointerdown(e);
+  jid=e.pointerId;captureFinger(joy,e);
+  joystick=DDTouch.stick(...rel(e));
+  DDTouch.drawStick(joystick,jb,jk,false);
 };
-joy.onpointermove = e => {
-  if (e.pointerType === 'mouse') return look.onpointermove(e);
-  if (e.pointerId !== jid) return; const p = rel(e); let dx = p[0] - jo[0], dy = p[1] - jo[1]; const l = Math.hypot(dx, dy), m = 54; if (l > m) { dx *= m / l; dy *= m / l; }
-  jx = dx / m; jy = dy / m; jk.style.transform = 'translate(' + (jo[0] + dx - 23) + 'px,' + (jo[1] + dy - 23) + 'px)';
+joy.onpointermove=e=>{
+  if(e.pointerId!==jid)return look.onpointermove(e);
+  const p=DDTouch.steer(joystick,...rel(e));
+  jx=p.u;jy=-p.v;
+  DDTouch.drawStick(p,jb,jk,p.run&&!P.adsOn);
 };
-joy.onpointerup = joy.onpointercancel = e => { if (e.pointerType === 'mouse') return look.onpointerup(e); if (e.pointerId !== jid) return; jid = null; jx = jy = 0; jb.hidden = jk.hidden = true; };
-const bf = $('bfire');
-bf.onpointerdown = e => { e.preventDefault(); try { bf.setPointerCapture(e.pointerId); } catch (er) { } fid = e.pointerId; fx0 = pX(e); fy0 = pY(e); fireBtn = true; bf.classList.add('on'); };
-bf.onpointermove = e => { if (e.pointerId === fid) { IN.lx += (pX(e) - fx0) * .0046; IN.ly += (pY(e) - fy0) * .0046; fx0 = pX(e); fy0 = pY(e); } };
-bf.onpointerup = bf.onpointercancel = e => { if (e.pointerId === fid) { fid = null; fireBtn = false; bf.classList.remove('on'); } };
-// The hook button. Press: the hook goes out. A tap leaves it to let go by itself at the top of the swing; keep the button down
-// and you stay on the cable until you lift off it. Pressing again while you are on the cable lets go at once.
-let swHeld = false, swId = null, swx0 = 0, swy0 = 0;
+joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{
+  if(e.pointerId!==jid)return look.onpointerup(e);
+  jid=null;joystick=null;jx=jy=0;jb.hidden=jk.hidden=true;
+};
+const bf=$('bfire');
+bf.onpointerdown=e=>{
+  e.preventDefault();if(fid!==null)return;
+  fid=e.pointerId;beginPan(bf,e);fireBtn=true;bf.classList.add('on');
+  // Keep a quick tap long enough for the weapon to come up from sprint.
+  touchShot=e.pointerType!=='mouse'&&!P.safe ? .14 : 0;
+};
+bf.onpointermove=pan;
+bf.onpointerup=bf.onpointercancel=bf.onlostpointercapture=e=>{
+  if(e.pointerId!==fid)return;
+  swipes.delete(fid);fid=null;fireBtn=false;bf.classList.remove('on');
+  if(e.type!=='pointerup')touchShot=0;
+};
+// A tap reels to the anchor. Hold on an overhead anchor to swing and
+// release to coast. Press again to disconnect or jump for a launch.
+let swHeld=false,swId=null;
 function hookDown() {
-  if (mode !== 'play' || swHeld) return; swHeld = true; SW.pt = 0; SW.own = false;
-  if (SW.st === 2) hookRelease(0); else if (SW.st === 0) SW.own = hookTry(false);
+  if (mode !== 'play'||swHeld||PAUSE.on)return;
+  swHeld=true;SW.pt=0;SW.own=false;
+  if(SW.st===2)hookRelease(0);else if(SW.st===0)SW.own=hookTry(false);
 }
-function hookUp() { swHeld = false; if (SW.man && SW.st === 2 && !SW.zip) hookRelease(0); SW.own = false; SW.man = false; }
-const bsw = $('bswing');
-bsw.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); try { bsw.setPointerCapture(e.pointerId); } catch (er) { } swId = e.pointerId; swx0 = pX(e); swy0 = pY(e); hookDown(); };
-bsw.onpointermove = e => { if (e.pointerId === swId) { IN.lx += (pX(e) - swx0) * .0046; IN.ly += (pY(e) - swy0) * .0046; swx0 = pX(e); swy0 = pY(e); } };
-bsw.onpointerup = bsw.onpointercancel = e => { if (e.pointerId === swId) { swId = null; hookUp(); } };
+function hookUp(){swHeld=false;if(SW.man&&SW.st===2&&!SW.zip)hookRelease(0);SW.own=false;SW.man=false}
+const bsw=$('bswing');
+bsw.onpointerdown=e=>{
+  e.preventDefault();e.stopPropagation();if(swId!==null)return;
+  swId=e.pointerId;beginPan(bsw,e);hookDown();
+};
+bsw.onpointermove=pan;
+bsw.onpointerup=bsw.onpointercancel=bsw.onlostpointercapture=e=>{
+  if(e.pointerId===swId){swipes.delete(swId);swId=null;hookUp()}
+};
 const tap = (id, fn) => { $(id).onpointerdown = e => { e.preventDefault(); e.stopPropagation(); fn(e); }; };
 function toggleView() { if (mode !== 'play') return; P.view = P.view === 3 ? 1 : 3; $('bview').textContent = P.view === 3 ? '3rd person' : '1st person'; }
 tap('bads', () => { P.adsOn = !P.adsOn; }); tap('brel', () => { IN.reloadP = true; }); tap('bjump', () => { IN.jumpP = true; }); tap('broll', () => { IN.rollP = true; });
 tap('bview', toggleView); tap('take', () => { IN.pickP = true; }); tap('bknife', () => { IN.knifeP = true; }); tap('bpause', () => pauseSet(true));
 for (let i = 0; i < 3; i++) tap('sk' + i, () => useStreak(i));
+// The aiming thumb can keep sliding off Aim, Jump or Roll.
+for(const id of ['bads','bjump','broll','brel','bknife']){
+  const b=$(id),press=b.onpointerdown;
+  b.onpointerdown=e=>{press(e);if(e.pointerType!=='mouse')beginPan(b,e)};
+  b.onpointermove=pan;
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>swipes.delete(e.pointerId);
+}
+let crId=null;
 const bcr = $('bcrouch');
-bcr.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); crDown = true; crT = 0; };
-bcr.onpointerup = bcr.onpointercancel = () => { if (crDown) { crDown = false; IN.crouchP = true; } };
+bcr.onpointerdown=e=>{
+  e.preventDefault();e.stopPropagation();if(crId!==null)return;
+  crDown=true;crId=e.pointerId;crT=0;beginPan(bcr,e);
+};
+bcr.onpointermove=pan;
+bcr.onpointerup=bcr.onpointercancel=bcr.onlostpointercapture=e=>{
+  if(e.pointerId!==crId)return;
+  swipes.delete(crId);crId=null;
+  if(crDown&&e.type==='pointerup')IN.crouchP=true;
+  crDown=false;
+};
 addEventListener('keydown', e => {
+  if(e.target?.tagName==='INPUT'&&e.target.type!=='range')return;
   if (e.code === 'BracketLeft' || e.code === 'BracketRight') { if (mode === 'play' || mode === 'menu') { setInput('kbm'); mouseSpeed(SET.msens + (e.code === 'BracketRight' ? .05 : -.05), true); } return; }   // these two may repeat
   if (e.repeat) return; K[e.code] = 1; setInput('kbm'); soundGo(); if (mode !== 'play') return;
   if (e.code==='Tab'||e.code==='KeyI') {e.preventDefault(); bagToggle();return}
@@ -7260,16 +7651,16 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { K[e.code] = 0; if (e.code === 'KeyX') hookUp(); });
-addEventListener('blur', () => { for (const k in K) K[k] = 0; mouseL = mouseR = false; hookUp(); });
+addEventListener('blur', () => { for (const k in K) K[k] = 0; mouseL = mouseR = false;resetFingers();hookUp(); });
 stage.oncontextmenu = e => e.preventDefault();
 stage.addEventListener('touchmove', e => { if (VIEW.turn || !e.target.closest || !e.target.closest('#panel,#pz,#pack-list')) e.preventDefault(); }, { passive: false });   // only the lobby's panel and the pause screen scroll
 document.addEventListener('gesturestart', e => e.preventDefault());
-addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
+addEventListener('resize', resize); addEventListener('orientationchange',()=>{resetFingers();setTimeout(resize,250)});
 // ---- which kind of control is in use: the last one touched. The screen shows the buttons, or the hints, that go with it ----
 const INP = { mode: TOUCHY ? 'touch' : 'kbm' }; AA.mouse = INP.mode === 'kbm';
 function mouseSpeed(v, say) { SET.msens = clamp(Math.round(v * 20) / 20, .1, 3); store.set('dd_msens', SET.msens); optSync(); if (say) toast('Mouse speed ' + SET.msens.toFixed(2), 1.1); }
 function setInput(m) {
-  if (INP.mode === m) return; INP.mode = m; AA.mouse = m === 'kbm'; if (!AA.now()) AA.t = null;
+  if (INP.mode === m) return; if(INP.mode==='touch')resetFingers(); INP.mode = m; AA.mouse = m === 'kbm'; if (!AA.now()) AA.t = null;
   if (m !== 'touch') P.adsOn = false;   // Aim is a switch on the touch screen, a held button everywhere else
   inputShow();
 }
@@ -7288,9 +7679,11 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pauseSet(true); });
 function inputMap(dt) {
-  IN.mx = jx + (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0); IN.mz = -jy + (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0); IN.sprint = !!(K.ShiftLeft || K.ShiftRight);
+  IN.mx = jx + (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0); IN.mz = -jy + (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0); IN.sprint = !!(K.ShiftLeft || K.ShiftRight || joystick?.run);
   const dual = !!(P.wi[0] && P.wi[1]);
-  IN.fire[0] = fireBtn || mouseL; IN.fire[1] = fireBtn || (dual ? mouseR : mouseL); IN.adsHold = !dual && mouseR;
+  const trigger=fireBtn||touchShot>0;
+  IN.fire[0]=trigger||mouseL; IN.fire[1]=trigger||(dual?mouseR:mouseL);
+  touchShot=Math.max(0,touchShot-dt); IN.adsHold = !dual && mouseR;
   if (crDown) { crT += dt; if (crT >= .3) { crDown = false; IN.proneP = true; } }
   padPlay(dt, dual);
 }
@@ -7300,7 +7693,7 @@ function pauseSet(on) {
   if(!on)closeBagView();
   disarm(); PAUSE.on = on; PAUSE.draw = 2; if (on) crowdHush(); $('pause').hidden = !on; stage.classList.toggle('held', on);
   // nothing stays pressed across a pause
-  fireBtn = mouseL = mouseR = false; fid = lid = jid = null; jx = jy = 0; jb.hidden = jk.hidden = true; crDown = false; $('bfire').classList.remove('on'); hookUp(); for (const k in K) K[k] = 0;
+  resetFingers();mouseL=mouseR=false;hookUp(); for (const k in K) K[k] = 0;
   IN.fire[0] = IN.fire[1] = false; IN.lx = IN.ly = IN.mlx = IN.mly = 0; mPrev = 0;
   if (on) {
     PAUSE.back = false; if (document.pointerLockElement === look) { PAUSE.back = true; try { document.exitPointerLock(); } catch (e) { } }
@@ -7335,8 +7728,8 @@ const OPT = [
   { id: 'bmsens', show: () => INP.mode === 'kbm', range: [.1, 3, .05], get: () => SET.msens, set: v => mouseSpeed(v), txt: () => 'Mouse speed  ' + SET.msens.toFixed(2) },
   // aim assist is kept apart for the mouse and for everything else; the one button sets it for whichever is in use
   { id: 'baa', txt: () => (AA.mouse ? 'Mouse aim assist: ' : 'Aim assist: ') + ['off', 'light', 'strong'][AA.now()], go: () => { if (AA.mouse) { AA.lvM = (AA.lvM + 1) % 3; store.set('dd_aam', AA.lvM); if (!AA.lvM) AA.t = null; } else { AA.lv = (AA.lv + 1) % 3; store.set('dd_aa2', AA.lv); } } },
-  { id: 'bsens', show: () => INP.mode !== 'kbm', txt: () => 'Look speed: ' + fnum(SET.sens), go: () => { SET.sens = nextOf([.6, .8, 1, 1.25, 1.5], SET.sens); store.set('dd_sens', SET.sens); } },
-  { id: 'badsm', txt: () => 'Aim speed: ' + Math.round(SET.adsm * 100) + '%', go: () => { SET.adsm = nextOf([.6, .7, .8, .9, 1, 1.15, 1.3], SET.adsm); store.set('dd_adsm', SET.adsm); } },
+  { id: 'bsens', show: () => INP.mode === 'pad', txt: () => 'Look speed: ' + fnum(SET.sens), go: () => { SET.sens = nextOf([.6, .8, 1, 1.25, 1.5], SET.sens); store.set('dd_sens', SET.sens); } },
+  { id: 'badsm', show: () => INP.mode!=='touch', txt: () => 'Aim speed: ' + Math.round(SET.adsm * 100) + '%', go: () => { SET.adsm = nextOf([.6, .7, .8, .9, 1, 1.15, 1.3], SET.adsm); store.set('dd_adsm', SET.adsm); } },
   { id: 'braw', show: () => INP.mode === 'kbm', txt: () => 'Raw mouse: ' + (!SET.raw ? 'off' : RAW.no ? 'not in this browser' : 'on'), go: () => { SET.raw = !SET.raw; store.set('dd_raw', SET.raw ? '1' : '0'); } },
   { id: 'bminv', show: () => INP.mode === 'kbm', txt: () => 'Invert mouse: ' + (SET.minv ? 'on' : 'off'), go: () => { SET.minv = !SET.minv; store.set('dd_minv', SET.minv ? '1' : '0'); } },
   { id: 'bscr', show: () => VIEW.pick !== '', txt: () => 'Screen: ' + (VIEW.pick === 'turn' ? (SET.turn ? 'sideways' : 'upright') : SET.wide ? 'wide' : 'tall'),
@@ -7498,6 +7891,25 @@ OPT.push(
    txt:()=> 'Music  '+Math.round(musicLevel*100)+'%'}
 );
 
+// The same touch settings apply to tower raids and multiplayer.
+{
+  const cfg=DDTouch.config,show=()=>INP.mode==='touch';
+  const range=(id,prop,key,name,min,max,step,format)=>({
+    id,range:[min,max,step],show,get:()=>cfg[prop],
+    set:v=>{cfg[prop]=clamp(v,min,max);store.set(key,cfg[prop])},
+    txt:()=>name+'  '+format(cfg[prop])
+  });
+  const toggle=(id,prop,key,name)=>({
+    id,show,txt:()=>name+'  '+(cfg[prop]?'On':'Off'),
+    go:()=>{cfg[prop]=!cfg[prop];store.set(key,cfg[prop]?1:0)}
+  });
+  const pct=n=>Math.round(n*100)+'%';
+  OPT.push(range('btlook','look','dd_touch_turn','Swipe speed',.4,2,.05,pct),
+    range('btaim','aim','dd_touch_ads','Aim speed',.4,1.6,.05,pct),
+    range('btreach','radius','dd_touch_radius','Stick travel',34,68,2,n=>n+' px'),
+    toggle('btsprint','sprint','dd_touch_sprint','Auto sprint'),
+    toggle('btflick','fast','dd_touch_fast','Fast turns'));
+}
 // ===== controllers: any standard game controller, in the raid, in the lobby and on the pause screen =====
 // Buttons by place, as browsers number them on a standard controller: 0 bottom face button, 1 right, 2 left, 3 top, 4 and 5 the
 // bumpers, 6 and 7 the triggers, 8 the small button left of centre, 9 the one right of centre, 10 and 11 the stick clicks,
@@ -8303,7 +8715,7 @@ function dragScroll(el) {
     el.scrollTop -= v * dt; v *= Math.exp(-4.2 * dt); raf = requestAnimationFrame(coast);
   };
   el.addEventListener('pointerdown', e => {
-    if (!VIEW.turn || e.pointerType === 'mouse' || id !== null) return;
+    if (!VIEW.turn || e.pointerType === 'mouse' || id !== null || e.target?.type==='range') return;
     id = e.pointerId; y0 = pY(e); moved = false; v = 0; tm = performance.now(); if (raf) { cancelAnimationFrame(raf); raf = 0; }
   });
   el.addEventListener('pointermove', e => {
@@ -8321,7 +8733,7 @@ function dragScroll(el) {
 
 // Career strip is shared by Play and Streaks. No player-supplied string is
 // parsed as markup. Menu redraws never grant XP.
-const ddBrief='Search marked cases with E. Open your pack with Tab to manage gear and supplies. Hold a green exit in the slag pit for 4 seconds to keep your gear.';
+const ddBrief='Look for lime dots on the radar to find zombies. Search marked cases with E or tap Search. Open Pack to manage gear. Hold a green exit in the slag pit for 4 seconds to keep your gear.';
 const ddModes={solo:'Solo',coop:'Co-op',teams:'2 vs 2',pvp:'PvP',practice:'Practice'};
 let ddFocus='strike',ddSlot=1,ddMessage='';
 function ddArt(kind,cls){
@@ -8738,31 +9150,31 @@ window.ddFallback = function ddFallback(w,root,id) {
     else ring(0,.045,0,3.2,mint,.14,.84+.15*sin(4*t));
   }
   const positions=new Map(),colors=[amber,mint,0x829bff,0xf2acf0];
+  const zombieBox=(x,y,z,b,h,d,col,glow,yaw,pitch)=>box(x,y,z,b,h,d,col,yaw,pitch,glow);
+  const zombieBone=(a,b,size,col)=>rod(...a,...b,size,col);
   function soldier(a,p){
-    const beast=a.bot===1,c=a.bot?(beast?0x9b4029:0xad582b):w.teams?(a.id%2?0x64cdef:0xee8e27):colors[a.id];
+    const c=a.bot?0xad582b:w.teams?(a.id%2?0x64cdef:0xee8e27):colors[a.id];
     const lamp=a.bot?0xff5a21:mint,s=sin(a.yaw),r=cos(a.yaw),step=sin(a.step)*.28;
     const pt=(x,y,z)=>[p.x+r*x+s*z,p.y+y,p.z-s*x+r*z];
     const part=(x,y,z,b,h,d,col,pitch=0,lit=0)=>box(...pt(x,y,z),b,h,d,col,a.yaw,pitch,lit);
     if(a.ground&&Math.abs(p.y-a.y)<.02)box(p.x+.065,a.y+.008,p.z+.09,.66,.014,.87,0x513830,.51);
+    if(a.bot===1)return w.drawZombie(a,p,zombieBox,zombieBone,0,1);
     part(0,1.12,0,.52,.58,.34,dark);part(0,1.25,-.05,.57,.36,.32,c);
     part(0,1.22,.21,.43,.51,.25,0x4a3b36);part(0,.91,0,.54,.11,.39,0x1c191b);
-    const head=beast?-.19:-.05;
+    const head=-.05;
     part(0,1.61,head,.4,.41,.42,c);part(0,1.74,head,.45,.115,.47,c);
     part(0,1.58,head-.2,.38,.17,.08,dark);part(0,1.6,head-.25,.31,.057,.03,lamp,0,1);
     for(const k of [-1,1]){
       const hip=pt(.145*k,.87,0),knee=pt(.15*k,.52,step*k*.58-.115),foot=pt(.15*k,.13+Math.max(0,k*cos(a.step))*.08,step*k);
       rod(...hip,...knee,.214,dark);rod(...knee,...foot,.18,c);box(...foot,.21,.19,.34,dark,a.yaw);
-      const sh=pt(.34*k,1.34,0),elbow=pt(.36*k,1.08,beast?-.26:-.03);
-      const hand=pt(beast?.31*k:k>0?.2:.064,beast?1.24+step*k:1.29,beast?-.54:k>0?-.36:-.65);
+      const sh=pt(.34*k,1.34,0),elbow=pt(.36*k,1.08,-.03);
+      const hand=pt(k>0?.2:.064,1.29,k>0?-.36:-.65);
       rod(...sh,...elbow,.2,c);rod(...elbow,...hand,.15,dark);
       box(...sh,.27,.25,.3,c,a.yaw);box(...hand,.17,.16,.21,dark,a.yaw);
-      if(beast)box(...hand,.075,.09,.41,0xf4ba84,a.yaw,-.4);
     }
-    if(!beast){
-      part(.17,1.32,-.56,.15,.18,.78,dark,a.pitch);
-      part(.17,1.44,-.5,.09,.08,.24,c);
-      if(a.sentry>w.time){part(0,2.13,0,.33,.22,.42,dark);part(0,2.12,-.2,.15,.085,.21,mint,0,1)}
-    }
+    part(.17,1.32,-.56,.15,.18,.78,dark,a.pitch);
+    part(.17,1.44,-.5,.09,.08,.24,c);
+    if(a.sentry>w.time){part(0,2.13,0,.33,.22,.42,dark);part(0,2.12,-.2,.15,.085,.21,mint,0,1)}
   }
   const debris=[],rays=[],waves=[];
   let recoil=0,damage=0,mark=0,toast='',notice=0,flash=0;
@@ -8786,6 +9198,7 @@ window.ddFallback = function ddFallback(w,root,id) {
       }
       if(!e.slice(1).every(n=>Number.isFinite(n)||typeof n==='boolean'))continue;
       if(type==='shot'||type==='zap'){
+        if(knife)w.swipe(a);
         if(type==='shot'&&a===id)recoil=1;
         if(!knife&&rays.length<40&&e.length>=8)rays.push({x,y,z,u,v,j,a,zap:type==='zap',t:.098});
       }else if(type==='hit'||type==='chip'){
@@ -8885,14 +9298,15 @@ window.ddFallback = function ddFallback(w,root,id) {
     if(flash){g.fillStyle='rgba(255,161,68,'+flash+')';g.fillRect(0,0,W,H)}
     if(damage){g.strokeStyle='rgba(216,41,21,'+damage+')';g.lineWidth=27;g.strokeRect(0,0,W,H)}
     for(const a of w.all){
-      if(!a.hp||a.id===person.id||a.bot&&!recon)continue;
+      if(!a.hp||a.id===person.id||a.bot&&!recon&&!w.spotZombie(person,a))continue;
       const p=positions.get(a.id),friend=w.allied(a,person);
-      if(!friend&&!recon&&(Math.abs(p.y-at.y)>3||Math.hypot(at.x-p.x,at.z-p.z)>=7))continue;
+      if(!friend&&!recon&&!a.bot&&(Math.abs(p.y-at.y)>3||Math.hypot(at.x-p.x,at.z-p.z)>=7))continue;
       const dot=i=>camera[i]*(p.x-ex)+camera[i+1]*(p.y+2.15-ey)+camera[i+2]*(p.z-ez);
       const depth=dot(6);
       if(depth<=.05)continue;
       const x=mid*(1+dot(0)*fx/depth),y=H*.5*(1-dot(3)*fy/depth);
       if(x<0||x>W||y<0||y>H||(x<252&&y<150))continue;
+      if(a.bot===1){txt('ZOMBIE  '+a.hp,x,y,14,'#d7ff79','center',148);continue}
       txt((recon&&!friend?'◆ ':'')+a.name+' '+a.hp,x,y,friend?15:13,friend?'#99ffe4':'#ffa568','center',148);
     }
     g.fillStyle='#140f0cef';g.fillRect(12,14,width,55);
@@ -8911,7 +9325,7 @@ window.ddFallback = function ddFallback(w,root,id) {
     for(const p of waves)if(p.target&&Math.abs(p.y-at.y)<3)circle(p.x,p.z,p.r,'#ff6022');
     for(const a of w.all)if(a.hp&&a!==person){
       const hostile=!w.allied(a,person),x=cx+a.x*2.5,y=cy+a.z*2.5;
-      if(Math.abs(a.y-at.y)<3){g.fillStyle=hostile?'#fa7750':'#72fce1';g.fillRect(x-2,y-2,4,4)}
+      if(Math.abs(a.y-at.y)<3){g.fillStyle=a.bot===1?'#d7ff79':hostile?'#fa7750':'#72fce1';g.fillRect(x-2,y-2,4,4)}
       else if(recon&&hostile)txt(a.y>at.y?'▲':'▼',x,y+4,10,'#ff995f','center');
     }
     const px=cx+at.x*2.5,py=cy+at.z*2.5;
@@ -9298,7 +9712,7 @@ function setupSquadsUI(){
     const mode=idle?selected:R.mode,coop=mode==='coop',teams=mode==='teams';
     el('Co').setAttribute('aria-pressed',String(coop));el('Vs').setAttribute('aria-pressed',String(mode==='pvp'));el('Teams').setAttribute('aria-pressed',String(teams));
     el('Co').disabled=el('Vs').disabled=el('Teams').disabled=lobby&&!h;
-    el('Rule').textContent=teams?'Four players required. Ember and Frost face each other and the bots. The last team alive wins.':coop?'Descend three decks. All survivors must hold the green ring for four seconds. Friendly fire is off.':'Last runner standing wins. Bots hunt everyone. Escape the closing storm by dropping to the lower decks.';
+    el('Rule').textContent=teams?'Four players required. Ember and Frost face each other and the bots. The last team alive wins.':coop?'Fight Raiders and Scorched zombies across three decks. All survivors must hold the green ring for four seconds. Friendly fire is off.':'Last runner standing wins. Bots hunt everyone. Escape the closing storm by dropping to the lower decks.';
     info.textContent=[R.error||R.status,lobby&&h&&!R.online?'Same browser only until online.':lobby&&h?'Keep the host tab open during play.':null,lobby&&!h?'Waiting for the host to start.':null].filter(Boolean).join('\n');
     act.hidden=waiting||(!h&&(lobby||!!result));act.disabled=lobby&&R.players.length<(teams?4:2);
     act.textContent=idle?'Create room':lobby?'Start raid':result?'New round':'Resume';
@@ -9370,6 +9784,12 @@ function foundry(seed, roster, mode) {
     if(!p.hp||p.breakable||Math.max(ax,az)>10||Math.max(ax,az)<4||random()>.55)continue;
     const side=random()<.5;
     boxes.push({id:boxes.length,x:p.x,y:p.y,z:p.z,w:side?2.65:1.55,h:random()<.45?1.14:2.1,d:side?1.55:2.65,hp:85});
+    // Open a central sightline from all four co-op start points. Keep every
+    // piece of cover, its panel and the same order for guest snapshots.
+    if(!pvp&&p.y===12&&p.z===10&&ax===2){
+      const crate=boxes[boxes.length-1];
+      crate.x=Math.sign(p.x)*3.3;crate.w=1.55;crate.d=2.65;
+    }
   }
   const item=(x,y,z,t)=>items.push({id:items.length,x,y,z,t,taken:false});
   for(let l=0;l<3;l++){
@@ -9392,12 +9812,17 @@ function foundry(seed, roster, mode) {
   });
   let bid=4;
   for(let l=0;l<3;l++){
-    // Keep opening sightlines quiet. Scorched only pursue inside their aggro radius.
+    // One existing Scorched guards the approach per floor. The rest wait
+    // out on the flanks. No extra spawns or pressure during the initial grace.
     const n=pvp?(l===2?2:4):4+roster.length-(l===2?1:0);
     for(let j=0;j<n;j++){
       const [x,z]=[[-12,-5],[12,-5],[-4,-13],[4,-13],[0,-7],[-12,5],[12,5],[-4,8],[4,8]][j];
       const type=pvp?(j===1?1:2):(j%2?1:2);
-      body(bid++,x,l*6,z,type===1?'Scorched':'Raider',type);
+      const enemy=body(bid++,x,l*6,z,type===1?'Scorched':'Raider',type);
+      if(!pvp&&j===1){
+        enemy.x=0;enemy.z=[-3.75,3,7.5][l];
+        enemy.yaw=l===2?Math.PI:Math.atan2(enemy.x,enemy.z);
+      }
     }
   }
   function emit(...data){if(events.length>=128)events.shift();events.push(data)}
@@ -9474,7 +9899,7 @@ function foundry(seed, roster, mode) {
       const p=panelAt(l,px,pz);if(p!==ignore&&p.hp!==0){d=n;obj=p}
     }
     for(const a of all){
-      if(!a.hp||a===b||(b.bot?a.bot:allied(a,b)))continue;
+      if(!a.hp||a.id===b.id||(b.bot?a.bot:allied(a,b)))continue;
       const n=slab(x,y,z,u,v,w,a.x-.36,a.y,a.z-.36,a.x+.36,a.y+1.85,a.z+.36);
       if(n<d){d=n;obj=a;head=y+n*v>a.y+1.44}
     }
@@ -9707,7 +10132,86 @@ function foundry(seed, roster, mode) {
       world.cancelled=true;world.done='Opponents disconnected';
     }
   }
-  return Object.assign(world,{tick,move,accept,snapshot,restore,trace,drop});
+  // Close silhouettes get a readable name without giving away positions
+  // through crates or intact decks. Recon still tags hidden hostiles.
+  function spotZombie(eye,a){
+    if(a.bot!==1||!a.hp||Math.abs(a.y-eye.y)>2.8||dist(eye,a)>11)return false;
+    const x=a.x-eye.x,y=a.y-eye.y,z=a.z-eye.z,d=Math.hypot(x,y,z);
+    return d>.01&&trace(eye,x/d,y/d,z/d,d+.05).obj===a;
+  }
+  // Both renderers draw the same stooped body and the same claw swipe.
+  // Animate from the existing replicated melee event, with no new packet fields.
+  function swipe(id){
+    const a=foes.find(b=>b.id===id&&b.bot===1);
+    if(a)a.slash=world.time;
+  }
+  function drawZombie(a,p,block,bone,plain,neon){
+    const s=Math.sin(a.yaw),r=Math.cos(a.yaw),swing=Math.sin(a.step),stride=swing*.255;
+    const breath=Math.sin(world.time*2.8+a.id)*.024;
+    const lunge=Math.max(0,1-(world.time-(a.slash??-1))/.36);
+    const pt=(x,y,z)=>[p.x+r*x+s*z,p.y+y,p.z-s*x+r*z];
+    const part=(x,y,z,b,h,d,c,angle=0,lit=false)=>block(...pt(x,y,z),b,h,d,c,lit?neon:plain,a.yaw,angle);
+    const hide=0x9eb273,skin=0xc0cb8c,cloth=0x413841,ash=0x242129,wound=0x803c36;
+    const head=1.56+breath-.075*lunge,lean=-.21-.16*lunge;
+    part(0,1.09+breath,-.072,.49,.62,.34,cloth,-.29);
+    part(-.1,1.27+breath,-.207,.25,.31,.20,hide,-.34);
+    part(-.14,1.26+breath,-.32,.155,.18,.028,wound,-.4);
+    part(.16,.83,.025,.19,.22,.37,cloth,.13);
+    part(0,head,lean,.394,.395,.388,skin,-.12);
+    part(-.095,head+.175,lean,.205,.065,.33,hide);
+    part(0,head-.11,lean-.19,.235,.098,.052,ash);
+    part(0,head-.179-lunge*.04,lean-.164,.255,.052,.118,hide,.16);
+    for(const k of [-1,1]){
+      part(.099*k,head+.032,lean-.19,.157,.114,.059,ash);
+      part(.099*k,head+.027,lean-.223,.084,.062,.026,0xdfff51,0,true);
+      part(.054*k,head-.093,lean-.22,.044,.047,.023,0xffe7bd);
+      const thigh=pt(.14*k,.83,0),knee=pt(.15*k,.49,stride*k*.56-.15);
+      const foot=pt(.17*k,.11+Math.max(0,k*Math.cos(a.step))*.078,stride*k);
+      bone(thigh,knee,.214,cloth);bone(knee,foot,.15,k<0?hide:cloth);
+      block(...foot,.196,.18,.31,ash,plain,a.yaw);
+      const lead=(k>0?1:.45)*lunge;
+      const shoulder=pt(k*.296,1.31+breath,-.135);
+      const elbow=pt(k*.358,1.15+lead*.19+.063*k,lean-.205);
+      const hand=pt(k*(.309-.125*lead),1.265+.11*k+.09*k*swing+lead*.12,lean-.542-.168*lead);
+      bone(shoulder,elbow,.175,k>0?cloth:hide);bone(elbow,hand,.14,hide);
+      block(...hand,.163,.144,.215,skin,plain,a.yaw);
+      for(const i of [-1,1])block(hand[0]+.048*i*r-.115*s,hand[1]-.053,hand[2]-.048*i*s-.115*r,.045,.05,.185,0xe7d4a3,plain,a.yaw,-.48);
+    }
+  }
+  return Object.assign(world,{tick,move,accept,snapshot,restore,trace,drop,spotZombie,swipe,drawZombie});
+}
+// Local touch input only. Angles are in radians, time in seconds. The host
+// still resolves the actual shot against current cover and moving bodies.
+function foundryAssist(w,self,yaw,pitch,dt,level,ads,fire,swipeSpeed=0){
+  const out={yaw,pitch,friction:1};
+  if(!self?.hp||!level||!(ads||fire)||w.done||!(dt>0)||!Number.isFinite(swipeSpeed))return out;
+  const strong=level>=2, control=Math.min(1,Math.max(0,(1.8-Math.abs(swipeSpeed))/1.5));
+  if(!control)return out;
+  let best=1,dx=0,dy=0;
+  for(const a of w.all){
+    if(!a.hp||a.id===self.id||w.allied(self,a))continue;
+    const x=a.x-self.x,z=a.z-self.z,d=Math.hypot(x,z);
+    if(d<1||d>32)continue;
+    const heading=Math.atan2(-x,-z)-yaw,ax=Math.atan2(Math.sin(heading),Math.cos(heading));
+    const cone=(ads?.075:.102)*(strong?1.2:1)+Math.min(.04,.21/d);
+    if(Math.abs(ax)>cone)continue;
+    // Keep a headshot at head height. Only nudge vertically toward the torso
+    // if the reticle is outside the target's upper-body band.
+    const y=a.y-self.y-1.48+Math.max(1.03,Math.min(1.65,self.y+1.48+Math.tan(pitch)*d-a.y));
+    const ay=Math.atan2(y,d)-pitch;
+    const score=Math.hypot(ax,ay)/cone*(1+d*.008);
+    if(score>=best)continue;
+    const distance=Math.hypot(d,y);
+    if(w.trace(self,x/distance,y/distance,z/distance,distance+.02).obj!==a)continue;
+    best=score;dx=ax;dy=ay;
+  }
+  if(best>=1)return out;
+  const pull=(1-best*best)*control,step=Math.min(dt,.05);
+  const gain=Math.min(1-Math.exp(-step*(strong?10:6)*pull),step*(strong?.72:.46)/(Math.hypot(dx,dy)||1));
+  out.friction=1-(strong?.36:.23)*pull;
+  out.yaw+=dx*gain;
+  out.pitch=Math.max(-1.45,Math.min(1.45,pitch+dy*gain));
+  return out;
 }
 function raidControls(el,ui,initialYaw,self,w){
  const D=document,W=window,keys=new Set,pts=new Map,off=[],hotkeys=['F','G','H'];
@@ -9767,7 +10271,10 @@ function raidControls(el,ui,initialYaw,self,w){
  }
  hud();
  let yaw=initialYaw,pitch=0,jump=0,reload=false,knife=false,tap=false,ads=false,locked=false,dead=false;
+ const gestures=W.DDTouch;
+ let usingTouch=false,speed=0,friction=1,speedAt=-1000;
  const bar=D.createElement('div');
+ bar.className='dd-touchpads';
  bar.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:45;user-select:none';
  el.appendChild(bar);
  const css='position:absolute;border-radius:50%;background:#170c0888;border:1px solid #ffdd9b99;color:#fff0cc;font:bold 16px sans-serif;text-align:center;touch-action:none;pointer-events:auto;';
@@ -9778,11 +10285,15 @@ function raidControls(el,ui,initialYaw,self,w){
  pad('fire',16,26,80,'FIRE').style.background='#b93415bb';
  pad('jump',16,116,55,'Jump');pad('knife',80,126,50,'Knife');pad('reload',135,88,46,'R');
  const aim=pad('aim',106,24,55,'Aim'),stick=pad('stick',0,0,96,''),nub=pad('',0,0,42,'');
- stick.style.pointerEvents=nub.style.pointerEvents='none';stick.hidden=nub.hidden=true;
+ stick.className='dd-stick';nub.className='dd-nub';
+ for(const b of [stick,nub]){
+  b.style.pointerEvents='none';b.style.left=b.style.top='0';b.style.right=b.style.bottom='auto';
+ }
+ stick.hidden=nub.hidden=true;
  bar.hidden=!W.matchMedia('(any-pointer:coarse)').matches;
  const old=el.style.touchAction;el.style.touchAction='none';
  function clear(){
-  slot=null;keys.clear();pts.clear();stick.hidden=nub.hidden=true;reload=knife=tap=ads=false;aim.style.background=''
+  slot=null;keys.clear();pts.clear();speed=0;friction=1;stick.hidden=nub.hidden=true;reload=knife=tap=ads=false;aim.style.background=''
  }
  function bind(name,fn){
   W.addEventListener(name,fn,{capture:true,passive:false});off.push(()=>W.removeEventListener(name,fn,true))
@@ -9797,6 +10308,7 @@ function raidControls(el,ui,initialYaw,self,w){
   if(e.repeat)return;
   keys.add(c);
   if(c==='Space')jump++;
+  if(c.startsWith('Arrow')||c.startsWith('Key'))usingTouch=false;
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&['KeyF','KeyG','KeyH'].includes(c))request(hotkeys.indexOf(c[3]));
   if(c==='KeyT')knife=true;
   if(c==='KeyR')reload=true;
@@ -9804,13 +10316,14 @@ function raidControls(el,ui,initialYaw,self,w){
  }
  bind('keydown',keyboard);bind('keyup',keyboard);
  const has=k=>[...pts.values()].some(p=>p.k===k);
- const place=(b,x,y,r)=>{b.hidden=false;b.style.left=x-r+'px';b.style.top=y-r+'px'};
+ const resetControl=()=>{clear();usingTouch=false};
  function pointer(e){
   const m=e.pointerType==='mouse',id=e.pointerId,p=pts.get(id),x=e.clientX,y=e.clientY;
   if(ui.visible()){clear();return}
   if(!p&&!el.contains(e.target)&&!locked)return;
   stop(e);
   if(e.type==='pointerdown'){
+   usingTouch=!m;
    if(e.target.dataset?.slot!==undefined){
     request(Number(e.target.dataset.slot));return;
    }
@@ -9820,9 +10333,10 @@ function raidControls(el,ui,initialYaw,self,w){
     pts.set(id,{k:'mouse',x,y,buttons:e.buttons});
    }else{
     bar.hidden=false;
-    let k=e.target.dataset?.pad||(x<el.clientWidth*.38&&!has('move')?'move':'look');
-    pts.set(id,{k,x,y,u:0,v:0});
-    if(k==='move'){place(stick,x,y,48);place(nub,x,y,21)}
+    const k=e.target.dataset?.pad||(x<el.clientWidth*.44&&y>el.clientHeight*.28&&!has('move')?'move':'look');
+    const point=k==='move'?gestures.stick(x,y):gestures.start(x,y,e.timeStamp);
+    point.k=k;pts.set(id,point);
+    if(k==='move')gestures.drawStick(point,stick,nub,false);
     if(k==='fire')tap=true;
     if(k==='aim'){ads=!ads;aim.style.background=ads?'#a0671b':''}
     if(k==='jump')jump++;
@@ -9832,16 +10346,29 @@ function raidControls(el,ui,initialYaw,self,w){
    try{el.setPointerCapture(id)}catch{}
   }else if(e.type==='pointermove'){
    if(p?.k==='move'){
-    let dx=x-p.x,dy=y-p.y,s=Math.max(37,Math.hypot(dx,dy));p.u=dx/s;p.v=-dy/s;
-    place(nub,p.x+37*p.u,p.y-37*p.v,21)
-   }else if((m&&locked)||['look','fire','mouse'].includes(p?.k)){
-    let s=(m ? .0024 : .0045)*(aiming() ? .53 : 1);
-    yaw-=(m&&locked?e.movementX:x-p.x)*s;pitch-=(m&&locked?e.movementY:y-p.y)*s;
+    gestures.steer(p,x,y);
+    gestures.drawStick(p,stick,nub,p.run&&!aiming()&&!has('fire'));
+   }else if(m&&(locked||p?.k==='mouse')){
+    usingTouch=false;
+    const s=.0024*(aiming()?.53:1);
+    yaw-=(locked?e.movementX:x-p.x)*s;pitch-=(locked?e.movementY:y-p.y)*s;
     if(p){p.x=x;p.y=y;p.buttons=e.buttons}
+   }else if(p&&!m){
+    const ads=aiming();
+    const a=gestures.swipe(p,x,y,e.timeStamp,el.clientWidth,el.clientHeight,+ads);
+    speedAt=performance.now();speed=a.speed;
+    const scale=gestures.config.look*(ads?.58*gestures.config.aim:1)*(speed>1.8?1:friction);
+    yaw-=a.dx*scale;pitch=Math.max(-1.48,Math.min(1.48,pitch-a.dy*scale));
    }
-  }else{if(p?.k==='move')stick.hidden=nub.hidden=true;pts.delete(id)}
+  }else{
+   if(p?.k==='move')stick.hidden=nub.hidden=true;
+   if(p?.k==='fire'&&e.type!=='pointerup')tap=false;
+   pts.delete(id);
+  }
  }
  for(const k of ['pointerdown','pointermove','pointerup','pointercancel'])bind(k,pointer);
+ bind('lostpointercapture',e=>{if(pts.has(e.pointerId)&&e.pointerType!=='mouse')pointer(e)});
+ bind('orientationchange',resetControl);
  for(const k of ['mousedown','mouseup','mousemove','contextmenu','wheel','click','touchstart','touchend','touchmove'])bind(k,e=>{
   if(!ui.visible()&&(locked||el.contains(e.target)))stop(e)
  });
@@ -9856,17 +10383,22 @@ function raidControls(el,ui,initialYaw,self,w){
  const key=c=>+keys.has(c);
  let last=performance.now();
  function look(){
-  let t=performance.now(),s=Math.min(.08,(t-last)*.0018);last=t;
+  let t=performance.now(),elapsed=Math.max(0,t-last),s=Math.min(.08,elapsed*.0018);last=t;
   if(ui.visible())clear();
   yaw+=(key('ArrowLeft')-key('ArrowRight'))*s;
   pitch=Math.max(-1.48,Math.min(1.48,pitch+(key('ArrowUp')-key('ArrowDown'))*s));
+  if(usingTouch&&!ui.visible()&&elapsed>.01){
+    const a=foundryAssist(w,self,yaw,pitch,elapsed/1000,gestures.level(),aiming(),tap||has('fire'),speed*Math.exp(-Math.max(0,t-speedAt)/42));
+    yaw=a.yaw;pitch=a.pitch;friction=a.friction;
+  }
   return {yaw,pitch,aim:aiming()}
  }
  return {look,hud,signals,read(seq){
   look();
   const p=[...pts.values()].find(p=>p.k==='move');
+  if(p)stick.classList.toggle('running',!!(p.run&&!aiming()&&!tap&&!has('fire')));
   let x=key('KeyD')-key('KeyA')+(p?.u||0),z=key('KeyW')-key('KeyS')+(p?.v||0),a=Math.max(1,Math.hypot(x,z));
-  const f={seq,x:x/a,z:z/a,yaw,pitch,run:!!(key('ShiftLeft')||key('ShiftRight')||(p&&Math.hypot(p.u,p.v)>.9)),fire:tap||has('fire')||button(1),reload,knife,jump,slot};
+  const f={seq,x:x/a,z:z/a,yaw,pitch,run:!!(key('ShiftLeft')||key('ShiftRight')||(p?.run&&!aiming()&&!tap&&!has('fire'))),fire:tap||has('fire')||button(1),reload,knife,jump,slot};
   slot=null;reload=knife=tap=false;return f
  },destroy(){
   dead=true;off.forEach(fn=>fn());clear();bar.remove();tray.remove();el.style.touchAction=old;
@@ -10094,6 +10626,7 @@ function drawFoundry(T,w,root,id){
         continue;
       }
       if(type==='shot'&&ev.length===9){
+        if(ev[8])w.swipe(a);
         if(a===id)recoil=1;
         if(!ev[8]&&beams.length<40)beams.push({x,y,z,u,v,j,a,t:.084});
       }
@@ -10172,22 +10705,23 @@ function drawFoundry(T,w,root,id){
     }
   }
   function soldier(a,p){
-    const bot=a.bot,beast=bot===1,C=bot?beast?0x8c3623:0x9a4d25:w.teams?(a.id%2?0x65d3ed:0xf19726):colors[a.id],D=0x282329,L=bot?0xff571e:0x6cfff2;
+    if(a.bot===1)return w.drawZombie(a,p,box,rod,metal,lamps);
+    const bot=a.bot,C=bot?0x9a4d25:w.teams?(a.id%2?0x65d3ed:0xf19726):colors[a.id],D=0x282329,L=bot?0xff571e:0x6cfff2;
     const si=Math.sin(a.yaw),co=Math.cos(a.yaw),step=Math.sin(a.step)*.28;
     const pt=(x,y,z)=>[p.x+co*x+si*z,p.y+y,p.z-si*x+co*z];
     function part(x,y,z,sx,sy,sz,col,b=metal,rx=0){box(...pt(x,y,z),sx,sy,sz,col,b,a.yaw,rx)}
     part(0,1.13,0,.52,.58,.34,D);part(0,1.25,-.05,.57,.36,.32,C);
     part(0,1.23,.22,.42,.52,.25,0x514136);part(0,.91,0,.54,.12,.39,0x241a17);
-    part(0,1.59,beast?-.18:-.04,.45,.47,.46,C,round);
-    part(0,1.57,beast?-.36:-.22,.36,.14,.11,D);part(0,1.59,beast?-.42:-.28,.3,.048,.024,L,lamps);
-    part(0,1.77,beast?-.21:-.08,.4,.1,.42,C);
+    part(0,1.59,-.04,.45,.47,.46,C,round);
+    part(0,1.57,-.22,.36,.14,.11,D);part(0,1.59,-.28,.3,.048,.024,L,lamps);
+    part(0,1.77,-.08,.4,.1,.42,C);
     for(const s of [-1,1]){
       const h=pt(.145*s,.88,0),k=pt(.15*s,.52,step*s*.58-.115),f=pt(.15*s,.14+Math.max(0,s*Math.cos(a.step))*.08,step*s);
       rod(h,k,.214,D);rod(k,f,.178,C);box(...f,.21,.19,.34,D,metal,a.yaw);
-      const sh=pt(.34*s,1.35,0),elbow=pt(.36*s,1.08,beast?-.26:-.03),hand=pt(beast?.31*s:s===1?.2:.064,beast?1.24+step*s:1.29,beast?-.54:s===1?-.36:-.65);
+      const sh=pt(.34*s,1.35,0),elbow=pt(.36*s,1.08,-.03),hand=pt(s===1?.2:.064,1.29,s===1?-.36:-.65);
       rod(sh,elbow,.2,C);rod(elbow,hand,.15,D);box(...sh,.29,.28,.32,C,round);box(...hand,.18,.16,.21,D,round);
     }
-    if(!beast){part(.17,1.32,-.56,.15,.19,.78,D,metal,a.pitch);part(.18,1.45,-.5,.09,.09,.24,C)}
+    part(.17,1.32,-.56,.15,.19,.78,D,metal,a.pitch);part(.18,1.45,-.5,.09,.09,.24,C);
   }
   function draw(t,dt,view,aim,waiting){
     const dpr=Math.min(1.7,window.devicePixelRatio||1);
@@ -10217,9 +10751,9 @@ function drawFoundry(T,w,root,id){
       if(!p){p=new V(a.x,a.y,a.z);last.set(a.id,p)}
       p.lerp(va.set(a.x,a.y,a.z),1-Math.exp(-22*dt));
       soldier(a,p);
-      if(!a.bot||recon){
+      if(!a.bot||recon||w.spotZombie(eye,a)){
         const point=new V(p.x,p.y+2.15,p.z).project(cam);
-        if(Math.abs(point.z)<1&&(recon||w.allied(a,eye)||Math.abs(eye.y-p.y)<3&&Math.hypot(eye.x-p.x,eye.z-p.z)<7))labels.push([point,a]);
+        if(Math.abs(point.z)<1&&(recon||a.bot===1||w.allied(a,eye)||Math.abs(eye.y-p.y)<3&&Math.hypot(eye.x-p.x,eye.z-p.z)<7))labels.push([point,a]);
       }
     }
     for(let i=beams.length-1;i>=0;i--){
@@ -10248,6 +10782,7 @@ function drawFoundry(T,w,root,id){
     if(glow>.005){g.fillStyle='rgba(255,161,68,'+glow+')';g.fillRect(0,0,W,H)}
     if(damage){g.strokeStyle='rgba(216,41,21,'+damage+')';g.lineWidth=25;g.strokeRect(0,0,W,H)}
     for(const [v,a] of labels){
+      if(a.bot===1){txt('ZOMBIE  '+a.hp,(v.x+1)*W/2,(1-v.y)*H/2,14,'#d7ff79','center');continue}
       const scanned=recon&&!w.allied(a,eye);
       txt((scanned?'◆ ':'')+a.name+' '+a.hp,(v.x+1)*W/2,(1-v.y)*H/2,scanned?13:15,w.allied(a,eye)?'#99ffe4':scanned?'#ff9963':'#ffb58c','center');
     }
@@ -10261,7 +10796,7 @@ function drawFoundry(T,w,root,id){
     if(!tier&&!w.pvp){g.strokeStyle='#47ffdb';g.lineWidth=1.6;g.beginPath();g.arc(cx,cy,8,0,Math.PI*2);g.stroke()}
     for(const a of w.all)if(a.hp&&(Math.abs(a.y-eye.y)<3||recon&&!w.allied(a,eye))){
       const same=Math.abs(a.y-eye.y)<3,hostile=a.id!==eye.id&&!w.allied(a,eye);
-      g.fillStyle=a.id===eye.id?'white':hostile?'#fa7750':'#72fce1';
+      g.fillStyle=a.id===eye.id?'white':a.bot===1?'#d7ff79':hostile?'#fa7750':'#72fce1';
       if(same)g.fillRect(cx+a.x*2.5-2,cy+a.z*2.5-2,4,4);
       else txt(a.y>eye.y?'▲':'▼',cx+a.x*2.5,cy+a.z*2.5+4,10,'#ff995f','center');
     }
