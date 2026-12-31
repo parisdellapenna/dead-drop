@@ -1987,7 +1987,12 @@ function dmgVoxel(x, y, z) {
   if (x < 1 || z < 1 || y <= BEDV || x >= WX - 1 || z >= WZ - 1 || y >= WY - 1) return;
   for (let c = 0; c < 8; c++) { const i = (x + (c & 1)) * XS + (z + ((c >> 1) & 1)) * ZS + y + (c >> 2), b = 1 << (i & 7); if ((DMG[i >> 3] & b) === 0) { DMG[i >> 3] |= b; dmgCount++; } }
 }
-function dmgReset() { DMG.fill(0); dmgCount = 0; for (const s of subs) s.dmg = false; }
+function dmgReset() {
+  DMG.fill(0); dmgCount = 0; waitingBodies.length = 0;
+  // Peers can have different collapse histories before joining this raid.
+  if (ITOUCH.length !== ISTK.length) ITOUCH = new Int32Array(ISTK.length);
+  for (const s of subs) s.dmg = false;
+}
 const ORD_P = [0, 1, 2, 3], ORD_F = [1, 2, 3, 0], ORD_N = [0, 3, 2, 1], ORD_NF = [3, 2, 1, 0], P3 = [0, 0, 0];
 function faceKey(S, air, su, sv, mat, neg) {
   const a = S[air - su] !== 0 ? 1 : 0, b = S[air + su] !== 0 ? 1 : 0, c = S[air - sv] !== 0 ? 1 : 0, e = S[air + sv] !== 0 ? 1 : 0;
@@ -2362,10 +2367,12 @@ function worldEdited(x0, y0, z0, x1, y1, z1, removed) {
 }
 
 // ---- structure: anything not joined to standing frame falls ----
-const ISTK = new Int32Array(1 << 21), ITOUCH = new Int32Array(1 << 21);
-function checkIslands(x0, y0, z0, x1, y1, z1) {
+const ISTK = new Int32Array(1 << 21);
+let ITOUCH = new Int32Array(1 << 21);
+function checkIslands(x0, y0, z0, x1, y1, z1, nt = 0, batch) {
   x0 = Math.max(1, x0); y0 = Math.max(1, y0); z0 = Math.max(1, z0); x1 = Math.min(WX - 2, x1); y1 = Math.min(WY - 1, y1); z1 = Math.min(WZ - 2, z1);
-  let nt = 0; const isl = [], LIM = ITOUCH.length - 16;
+  const isl = batch || [];
+  let LIM = ITOUCH.length - 16;
   // mark bits: 64 = being visited, 128 = known to reach the frame, 192 = cut loose
   outer: for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
     const o = x * XS + z * ZS;
@@ -2376,7 +2383,13 @@ function checkIslands(x0, y0, z0, x1, y1, z1) {
       ISTK[sp++] = p; vox[p] = v0 | 64; ITOUCH[nt++] = p;
       while (sp > 0) {
         const q = ISTK[--sp], qy = q % WY;
-        if (qy < BEDV || nt > LIM || sp > LIM || nt - cs > 400000) { grounded = true; break; }
+        // All four suspended decks can detach together. Grow the visit
+        // list only for that event, retaining headroom for six neighbours.
+        if (nt > LIM && ITOUCH.length < (1 << 22)) {
+          const larger = new Int32Array(ITOUCH.length * 2);
+          larger.set(ITOUCH); ITOUCH = larger; LIM = ITOUCH.length - 16;
+        }
+        if (qy < BEDV || nt > LIM || sp > ISTK.length - 16) { grounded = true; break; }
         const qz = ((q / WY) | 0) % WZ, qx = (q / XS) | 0;
         let nq, v;
         if (qy < WY - 1) { nq = q + 1; v = vox[nq]; if (v !== 0) { if (FRAME[v] || (v > 127 && v < 192)) { grounded = true; break; } if (v < 64) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } } }
@@ -2391,6 +2404,10 @@ function checkIslands(x0, y0, z0, x1, y1, z1) {
       if (nt > LIM) break outer;
     }
   }
+  if (batch) return nt;
+  resolveIslands(isl,nt);
+}
+function resolveIslands(isl,nt) {
   ISLB[0] = ISLB[1] = ISLB[2] = 1e9; ISLB[3] = ISLB[4] = ISLB[5] = -1;
   for (let i = 0; i < isl.length; i += 2) makeIsland(isl[i], isl[i + 1]);
   for (let t = 0; t < nt; t++) vox[ITOUCH[t]] &= 63;
@@ -2414,7 +2431,7 @@ function checkFrame(x0, y0, z0, x1, y1, z1) {
       ISTK[sp++] = p; vox[p] |= 64; ITOUCH[nt++] = p;
       while (sp > 0) {
         const q = ISTK[--sp], qy = q % WY;
-        if (qy < BEDV || nt > LIM || sp > LIM) { stands = true; break; }
+        if (qy < BEDV || nt > LIM || sp > ISTK.length - 16) { stands = true; break; }
         const qz = ((q / WY) | 0) % WZ, qx = (q / XS) | 0;
         let nq, v;
         if (qy < WY - 1) { nq = q + 1; v = vox[nq]; if (v > 127) { stands = true; break; } if (FRAME[v]) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } }
@@ -2461,7 +2478,7 @@ function support(b) {
     if (qx > x0) { nq = q - XS; v = vox[nq]; if (v !== 0 && v < 64) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } }
     if (qz < z1) { nq = q + ZS; v = vox[nq]; if (v !== 0 && v < 64) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } }
     if (qz > z0) { nq = q - ZS; v = vox[nq]; if (v !== 0 && v < 64) { vox[nq] = v | 64; ITOUCH[nt++] = nq; ISTK[sp++] = nq; } }
-    if (nt > ITOUCH.length - 16) break;
+    if (nt > ITOUCH.length - 16 || sp > ISTK.length - 16) break;
   }
   for (let t = 0; t < nt; t++) vox[ITOUCH[t]] &= 63;
   return cnt;
@@ -2491,13 +2508,14 @@ function collapse(b) {
   onCollapse(b, mx, my, mz);
 }
 // ---- falling bodies ----
-const fbodies = []; let BS = new Uint8Array(1 << 16);
+const fbodies = [], waitingBodies = [], MAX_FALLING = 40;
+let BS = new Uint8Array(1 << 16);
 // Save two patches of the deck under a large blast before carve removes
 // them. Only contiguous columns actually torn free can become moving slabs.
 // This path must depend on world state only, never camera or effects budgets.
 function catchDeckPanels(cx, cy, cz, rv) {
   const L = Math.round((cy - GY) / LAYV), deck = YD(L);
-  if (L <= 0 || L >= NLAY || Math.abs(cy - deck) > rv * .67 || fbodies.length >= 8) return null;
+  if (L <= 0 || L >= NLAY || Math.abs(cy - deck) > rv * .67 || fbodies.length >= MAX_FALLING-8) return null;
   const h = lhash(Math.floor(cx), deck, Math.floor(cz));
   const side = Math.min(11, Math.floor(rv * .55)), half = side >> 1, panels = [];
   for (const sign of [-1, 1]) {
@@ -2522,7 +2540,7 @@ function catchDeckPanels(cx, cy, cz, rv) {
   return panels;
 }
 function dropDeckPanel({x0,y0,z0,side,saved,vy,sign}) {
-  if (fbodies.length >= 8) return; // reserve slots for full structures
+  if (fbodies.length >= MAX_FALLING-8) return; // reserve slots for full structures
   const seen = new Uint8Array(saved.length);
   for (let k = 0; k < saved.length; k++) {
     const p = (x0 + (k / side | 0)) * XS + (z0 + k % side) * ZS + y0;
@@ -2561,14 +2579,53 @@ function makeIsland(s, e) {
   wakeBodies(wxOf(x0) - .3, wyOf(y0), wxOf(z0) - .3, wxOf(x1 + 1) + .3, wyOf(y1 + 1) + .5, wxOf(z1 + 1) + .3);
   if (x0 < ISLB[0]) ISLB[0] = x0; if (y0 < ISLB[1]) ISLB[1] = y0; if (z0 < ISLB[2]) ISLB[2] = z0; if (x1 > ISLB[3]) ISLB[3] = x1; if (y1 > ISLB[4]) ISLB[4] = y1; if (z1 > ISLB[5]) ISLB[5] = z1;
   const sx = x1 - x0 + 1, sy = y1 - y0 + 1, sz = z1 - z0 + 1;
-  if (n <= 28 || sx > 250 || sy > 250 || sz > 250) {
-    for (let t = s, i = 0; t < e; t++, i++) { const p = ITOUCH[t], m = vox[p] & 63; vox[p] = 0; if (n <= 28 || i % 23 === 0) debrisVoxel((p / XS) | 0, p % WY, ((p / WY) | 0) % WZ, m, fxr(-.6, .6), fxr(-.5, .5), fxr(-.6, .6), 1); }
+  if (n <= 28) {
+    for (let t = s; t < e; t++) { const p = ITOUCH[t], m = vox[p] & 63; vox[p] = 0; debrisVoxel((p / XS) | 0, p % WY, ((p / WY) | 0) % WZ, m, fxr(-.6, .6), fxr(-.5, .5), fxr(-.6, .6), 1); }
+    return;
+  }
+  if (sx > 250 || sy > 250 || sz > 250 || sx * sy * sz > 1500000) {
+    splitIsland(s,e);
     return;
   }
   const cells = new Int32Array(n);
   for (let t = s, i = 0; t < e; t++, i++) { const p = ITOUCH[t], y = p % WY, z = ((p / WY) | 0) % WZ, x = (p / XS) | 0; cells[i] = (x - x0) | ((y - y0) << 8) | ((z - z0) << 16) | ((vox[p] & 63) << 24); vox[p] = 0; }
   spawnBody(cells, n, x0, y0, z0, sx, sy, sz, 0);
   if (n > 400) sfxAt('creak', wxOf(x0 + sx / 2), wyOf(y0), wxOf(z0 + sz / 2));
+}
+// Local positions and mesh corners are bytes. Partition an enormous
+// island into 32 m bays, one storey high, keeping even the thin edges.
+function splitIsland(s,e) {
+  const tiles = new Array(54); // 3 * 3 * 6
+  for (let t=s; t<e; t++) {
+    const p=ITOUCH[t], x=p/XS|0, y=p%WY, z=(p/ZS|0)%WZ;
+    const k=(x>>7)*18+(z>>7)*6+(y>>6);
+    const b=tiles[k] || (tiles[k]={x0:x,y0:y,z0:z,x1:x,y1:y,z1:z,n:0});
+    b.n++;
+    if (x<b.x0) b.x0=x; if (x>b.x1) b.x1=x;
+    if (y<b.y0) b.y0=y; if (y>b.y1) b.y1=y;
+    if (z<b.z0) b.z0=z; if (z>b.z1) b.z1=z;
+  }
+  for (const b of tiles) if (b) { b.cells=new Int32Array(b.n); b.n=0; }
+  for (let t=s; t<e; t++) {
+    const p=ITOUCH[t], x=p/XS|0, y=p%WY, z=(p/ZS|0)%WZ;
+    const b=tiles[(x>>7)*18+(z>>7)*6+(y>>6)];
+    b.cells[b.n++]=(x-b.x0)|((y-b.y0)<<8)|((z-b.z0)<<16)|((vox[p]&63)<<24);
+    vox[p]=0;
+  }
+  for (const b of tiles) if (b) waitingBodies.push({cells:b.cells,n:b.n,x0:b.x0,y0:b.y0,z0:b.z0,
+    sx:b.x1-b.x0+1,sy:b.y1-b.y0+1,sz:b.z1-b.z0+1,vy:0});
+}
+// Deferred pieces keep only packed cells. Build meshes and collision
+// columns when a slot opens. Limit work by geometry, never by clock time.
+function releaseBodies() {
+  if (!waitingBodies.length || fbodies.length >= MAX_FALLING) return;
+  waitingBodies.sort((a,b)=>a.n-b.n || b.y0-a.y0 || b.x0-a.x0 || b.z0-a.z0);
+  let volume=0;
+  while (waitingBodies.length && fbodies.length < MAX_FALLING && volume < 250000) {
+    const b=waitingBodies.pop();
+    spawnBody(b.cells,b.n,b.x0,b.y0,b.z0,b.sx,b.sy,b.sz,b.vy);
+    volume+=b.sx*b.sy*b.sz;
+  }
 }
 function colStats(cells, n, sx, sz) {
   const bot = new Int16Array(sx * sz).fill(-1), cnt = new Uint16Array(sx * sz);
@@ -2578,6 +2635,10 @@ function colStats(cells, n, sx, sz) {
 // a loose piece of the world becomes one rigid falling body with its own mesh
 // `from`: the body this one is what is left of. It keeps that body's mesh, with the storeys it has lost clipped off (cy, in voxels)
 function spawnBody(cells, n, x0, y0, z0, sx, sy, sz, vy, from, cut) {
+  if (fbodies.length >= MAX_FALLING) {
+    waitingBodies.push({cells,n,x0,y0,z0,sx,sy,sz,vy});
+    return;
+  }
   const st = colStats(cells, n, sx, sz), tl = n > 3000 ? .04 : .22;
   const b = { x0, y0, z0, sx, sy, sz, n, cells, bot: st.bot, cnt: st.cnt, vao: null, vbo: null, nq: 0, cy: 0, off: 0, vy, rx: 0, rz: 0, wx: fxr(-tl, tl), wz: fxr(-tl, tl), model: new Float32Array(16), t: 0 };
   // Cache the bottom voxel of each occupied column. An entire sparse
@@ -2594,7 +2655,6 @@ function spawnBody(cells, n, x0, y0, z0, sx, sy, sz, vy, from, cut) {
       (m === M.GIRDER || m === M.METAL) ? 1.5 : .94;
   }
   b.load = weight / Math.max(1, b.points);
-  if (fbodies.length >= 10) { crumble(b, 0); return; }
   if (from && from.vao) { b.vao = from.vao; b.vbo = from.vbo; b.nq = from.nq; b.cy = from.cy + cut; b.rx = from.rx; b.rz = from.rz; b.wx = from.wx; b.wz = from.wz; from.vao = from.vbo = null; fbodies.push(b); return; }
   const PY = sy + 2, PZ = sz + 2, need = (sx + 2) * PY * PZ;
   if (BS.length < need) BS = new Uint8Array((need * 1.5) | 0); else BS.fill(0, 0, need);
@@ -2748,17 +2808,27 @@ function structureStep(dt, hostTime) {
   // one device draws at 30 Hz and another at 120 Hz.
   if (CoopHits.guest() && hostTime === undefined) return;
   const now = hostTime === undefined ? T : hostTime;
-  if (CoopHits.host() && (frameQ.length || structQ.length || fbodies.length ||
+  if (CoopHits.host() && (frameQ.length || structQ.length || fbodies.length || waitingBodies.length ||
       buildings.some(b => b.alive && b.dirty && now - b.t > .25))) CoopHits.structure(dt, now);
   let guard = 0;
   while (frameQ.length && guard++ < 8) { const z1 = frameQ.pop(), y1 = frameQ.pop(), x1 = frameQ.pop(), z0 = frameQ.pop(), y0 = frameQ.pop(), x0 = frameQ.pop(); checkFrame(x0, y0, z0, x1, y1, z1); }
-  guard = 0;
-  while (structQ.length && guard++ < 24) { const z1 = structQ.pop(), y1 = structQ.pop(), x1 = structQ.pop(), z0 = structQ.pop(), y0 = structQ.pop(), x0 = structQ.pop(); checkIslands(x0, y0, z0, x1, y1, z1); }
+  if (structQ.length) {
+    // All edits in this batch see the same anchors. Reuse the visit marks,
+    // then resolve detachments and clear them before other physics runs.
+    const islands = []; let nt = 0;
+    guard = 0;
+    while (structQ.length && guard++ < 24 && nt <= ITOUCH.length - 16) {
+      const z1 = structQ.pop(), y1 = structQ.pop(), x1 = structQ.pop(), z0 = structQ.pop(), y0 = structQ.pop(), x0 = structQ.pop();
+      nt = checkIslands(x0, y0, z0, x1, y1, z1, nt, islands);
+    }
+    resolveIslands(islands,nt);
+  }
   for (const b of buildings) if (b.alive && b.dirty && now - b.t > .25) {
     b.dirty = false; b.t = now;
     const s = support(b);
     if (s < 0) b.alive = false; else if (s < b.S0 * .55) collapse(b);
   }
+  releaseBodies();
   bodiesStep(dt);
   for (let i = booms.length - 1; i >= 0; i--) {
     const b = booms[i]; b.age += dt;
@@ -7425,7 +7495,7 @@ const CoopHits = (() => {
       else src.hov = f.pose.hov;
     }
     // A chain of explosions can hit a whole layer in one frame.
-    while (events.length) TowerNet.send('hit-events', events.splice(0, 64));
+    while (events.length) TowerNet.send('hit-events', events.splice(0, batchLimit));
   }
 
   function fire(d, x, y, z, dx, dy, dz, mx, my, mz, a) {
@@ -7560,19 +7630,37 @@ const CoopHits = (() => {
 
   // Exact origins and radii keep sub-voxel cuts identical. Hosts only forward
   // successful chips, so guests never repeat the random bullet penetration roll.
-  const cut = (...data) => events.push(['cut', ...data]);
+  const batchLimit = 64, maxCut = 16;
+  const cut = (...data) => {
+    events.push(['cut', ...data]);
+    TowerNet.noteCut?.(data[0],data[1],data[2]);
+  };
   const structure = (dt, now) => events.push(['structure', dt, now]);
+  function hatch() { if (host()) events.push(['hatch']); }
   const blast = (...data) => events.push(['blast', ...data]);
   function smash(e, dx, dz) {
     const data = [e.x, e.y, e.z, e.h, e.hw, dx, dz];
     if (guest()) TowerNet.send('hit-smash', data);
     else events.push(['smash', ...data]);
   }
+  const validSmash = (h, hw, dx, dz) =>
+    h >= .2 && h <= 2.1 && hw >= .1 && hw <= .65 && Math.hypot(dx, dz) <= 3;
   function applySmash(x, y, z, h, hw, dx, dz) {
-    if (h < .2 || h > 2.1 || hw < .1 || hw > .65 || Math.hypot(dx, dz) > 3) return;
-    smashThrough({x, y, z, h, hw}, dx, dz, true);
+    return validSmash(h, hw, dx, dz) && smashThrough({x, y, z, h, hw}, dx, dz, true);
   }
-  const sizes = {shot:8, wound:12, kill:5, order:7, sentry:7, blast:5, cut:5, structure:2, smash:7, burst:5};
+  const sizes = {shot:8, wound:12, kill:5, order:7, sentry:7, blast:5, cut:5, structure:2, smash:7, burst:5, hatch:0};
+  // A skipped terrain edit invalidates every subsequent structural step. Check
+  // the whole batch before applying it. Known visual effects remain optional.
+  function compatible(row) {
+    if (!Array.isArray(row) || typeof row[0] !== 'string' || !Object.hasOwn(sizes, row[0])) return false;
+    const type = row[0];
+    if (type === 'hatch') return row.length === 1;
+    if (type !== 'cut' && type !== 'structure' && type !== 'smash') return true;
+    if (row.length !== sizes[type] + 1 || !numbers(row.slice(1))) return false;
+    if (type === 'cut') return row[4] >= 0 && row[4] <= maxCut && [0, 1, 2].includes(row[5]);
+    if (type === 'structure') return row[1] >= 0 && row[1] <= 1;
+    return validSmash(row[4], row[5], row[6], row[7]);
+  }
   function replay(row) {
     if (!Array.isArray(row) || typeof row[0] !== 'string' || sizes[row[0]] !== row.length - 1) return;
     const [type, ...d] = row;
@@ -7590,22 +7678,28 @@ const CoopHits = (() => {
           demolitionFx(powers[x], y, z, r, !!m);
         break;
       case 'sentry': if (x !== TowerNet.id) showSentry(...d.slice(1)); break;
-      case 'blast': if (r >= 0 && r <= 12 && m <= 30) explode(x, y, z, r, m, 0, null, 'echo'); break;
+      case 'blast': if (r >= 0 && r <= maxCut && m <= 30) explode(x, y, z, r, m, 0, null, 'echo'); break;
       case 'cut':
-        if (r >= 0 && r <= 12 && (m === 0 || m === 1 || m === 2)) {
-          carve(x, y, z, r, m, null, true);
-          if (carvedTotal) carveFx(0, 1, 0, m ? Math.min(60, 12 + r * 16) : 3, m ? 1.9 : 1);
-        }
+        carve(x, y, z, r, m, null, true);
+        if (carvedTotal) carveFx(0, 1, 0, m ? Math.min(60, 12 + r * 16) : 3, m ? 1.9 : 1);
         break;
-      case 'structure': if (x >= 0 && x <= 1) structureStep(x, y); break;
-      case 'smash': applySmash(...d); break;
+      case 'hatch': openDropFloor(); break;
+      case 'structure': structureStep(x, y); flushCrush(); break;
+      case 'smash': return applySmash(...d);
     }
   }
   function receive(id, type, data) {
-    if (!active() || !Array.isArray(data)) return;
+    if (!active()) return;
+    if (guest() && id === 0 && type === 'hit-events') {
+      const error = 'Terrain out of sync. Refresh both games and rejoin the room.';
+      if (!Array.isArray(data) || data.length > batchLimit || !data.every(compatible))
+        return TowerNet.desync(error);
+      for (const row of data) if (replay(row) === false) return TowerNet.desync(error);
+      return;
+    }
+    if (!Array.isArray(data)) return;
     if (guest()) {
-      if (id === 0 && type === 'hit-events' && data.length <= 64) data.forEach(replay);
-      else if (id === 0 && type === 'hit-hold' && data.length === 2) finConfirm(...data);
+      if (id === 0 && type === 'hit-hold' && data.length === 2) finConfirm(...data);
       return;
     }
     const p = TowerNet.peers.get(id);
@@ -7624,7 +7718,7 @@ const CoopHits = (() => {
         carve(x, y + h * .5, z, h * .7, 2, null);
     }
   }
-  return {active, guest, host, reset, step, receive, fire, trace, wound, kill, order, sentry, cut, structure, blast, smash, burst};
+  return {active, guest, host, reset, step, receive, fire, trace, wound, kill, order, sentry, cut, structure, hatch, blast, smash, burst};
 })();
 
 // ===== the player: movement, stances, camera, grappling hook, aim assist =====
@@ -10017,6 +10111,13 @@ function onDefeat(a, src, head) {
 }
 // a building gave way, or a falling slab just landed
 function onCollapse(b, mx, my, mz) { if (mode === 'play' && Math.hypot(mx - P.x, mz - P.z) < 70 && Math.abs(my - P.y) < 30) feed('A structure is coming down'); }
+// Escape cuts are independent edits. Finish every slab in this step before
+// making one, so a guest sees the same debris before replaying the cut.
+const crushedActors=new Set();
+function flushCrush(){
+  for(const a of crushedActors)unstick(a);
+  crushedActors.clear();
+}
 function onCrumble(x0, z0, x1, z1, by, n, body) {
   if (n < 60) return;
   // Check the actual underside. A doorway or courtyard inside a falling
@@ -10041,7 +10142,9 @@ function onCrumble(x0, z0, x1, z1, by, n, body) {
         defeat(a,rr(-1,1),0,rr(-1,1),1,mode==='play'&&!TowerNet.active?P:null,false);
       }
     }
-    if (!boxFree(a.x,a.y,a.z,a.hw,a.h)) unstick(a);
+    if (!boxFree(a.x,a.y,a.z,a.hw,a.h)) {
+      if(TowerNet.active)crushedActors.add(a);else unstick(a);
+    }
   }
   if (!TowerNet.active || TowerNet.host) for (const a of actors) impact(a);
   impact(P);
@@ -10060,13 +10163,21 @@ function takeGun(p) {
   if (p.d.pw) { big(p.d.n); feed('Power weapon: ' + p.d.n); } else feed('Took ' + p.d.n);
   if (P.hand[0] !== s && P.hand[1] !== s && (P.hand[0] < 0 || p.d.pw || (p.d.c === 0 && P.inv[P.hand[0]] && P.inv[P.hand[0]].d.c === 1))) equip(0, s);   // a long gun or a power weapon comes straight to hand
 }
+function openDropFloor() {
+  if(drop.open)return;
+  drop.t=0;drop.open=true;drop.openT=0;
+  openLobby();
+  if(TowerNet.active&&TowerNet.host)CoopHits.hatch();
+  sfx('trap');
+  if(!P.left){big('The floor is open');shake=Math.min(1.6,shake+.6*SHAKE)}
+}
 function raidClock(dt) {
   // ---- the drop zone: safe for 30 seconds, then its floor opens and nobody can stay ----
   if (!drop.open) {
     const b = Math.ceil(drop.t);
     if(TowerNet.active&&!TowerNet.host)drop.t=TowerNet.floorOpen?0:Math.max(.001,30-P.raidT);else drop.t-=dt; const n = Math.ceil(drop.t);
     if (n !== b && n <= 5 && n > 0) { sfx('tick'); if (!P.left) big(String(n)); }   // the last five seconds are counted down on screen
-    if (drop.t <= 0) { drop.open = true; drop.openT = 0; openLobby(); sfx('trap'); if (!P.left) { big('The floor is open'); shake = Math.min(1.6, shake + .6 * SHAKE); } }
+    if (drop.t <= 0) openDropFloor();
   } else drop.openT += dt;
   navT -= dt; if (navT <= 0) { navT = .4; const L = layerOf(P.y); navFlood(P.x, P.z, L); for (let k = L + 1; k < NLAY; k++) dropFlood(k, P.x, P.z); }
   stormR = P.raidT < STORM_AT ? 76 : Math.max(15, 76 - (P.raidT - STORM_AT) * .33);
@@ -10581,7 +10692,7 @@ function playStep(dt) {
   if(raidHeld()||mode!=='play')return;
   if(!net||TowerNet.host)aiStep(dt);else CoopFoes.step(dt);
   DDAudio.field();projStep(dt);pickupsStep(dt);
-  structureStep(dt);navStep(40);
+  structureStep(dt);flushCrush();navStep(40);
   if(net){CoopHits.step(dt);CoopLoot.step(dt);TowerNet.after(dt);if(mode!=='play')return}
   if(bag.open)liveBagStep(dt);
   if(P.alive){playerCam(dt);if(FIN.on)finCam()}else if(net)TowerNet.spectate();
@@ -11142,6 +11253,7 @@ function openBag(){
   $('pause').setAttribute('aria-labelledby','pack-title');
   CoopLoot.kit();
   let fresh=false;for(const c of nearbyCases())if(!c.open){c.open=true;fresh=true;CoopLoot.open(c)}
+  if(fresh&&TowerNet.host)TowerNet.publishStock();
   if(fresh)window.DDScore?.chest();else window.DDScore?.pack();
   renderBag();$('pack-list').scrollTop=0;$('pack-return').focus({preventScroll:true});
 }
@@ -11189,6 +11301,7 @@ function renderBag(near=nearbyCases(),ground=nearbyGuns()){
     b.onclick=()=>{
       if(!bag.open||!P.alive||!P.inv||mode!=='play')return;
       const result=run();bag.notice=typeof result==='string'?result:'';
+      if(TowerNet.host)TowerNet.publishStock();
       window.DDScore?.pack();bagUpdate();renderBag()};
     parent.append(b);return b
   };
@@ -11354,6 +11467,17 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
     if(P.near&&(P.near.chest?!caches.includes(P.near.chest):!pickups.includes(P.near)))P.near=null;
     if(!caches.includes(bag.near)||!bag.near.items.length)bag.near=null;
     bag.clock=0;
+    repaint();
+  }
+  function repaint(){
+    if(!bag.open)return;
+    bag.refresh=0;
+    liveBagStep(0);
+  }
+  function changed(net){
+    net.publishStock?.();
+    bag.clock=0;
+    repaint();
   }
 
   // Each player can return a gun from a starting slot or an item previously
@@ -11382,7 +11506,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
     const findCase=n=>caches.find(c=>c.lootId===n);
     if(type==='loot-open'){
       const c=findCase(data);
-      if(reachable(a,c))c.open=true;
+      if(c&&!c.open&&reachable(a,c)){c.open=true;changed(net)}
       return;
     }
     if(!Array.isArray(data))return;
@@ -11402,6 +11526,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
         if(o.item!=='cash'&&action!=='knife')gear.set(key,code(o));
       }
       net.to(id,'loot-grant',[key,grant]);
+      if(grant)changed(net);
     }else if(type==='loot-drop'){
       const [key,k,m,r,box]=data;
       if(!gear?.has(key)||gear.get(key)!==k)return;
@@ -11412,6 +11537,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
       if(reachable(a,c))c.items.push(o);
       else if(o.d)scatterGun(o,a);
       else scatterSupply(o,a);
+      changed(net);
     }else if(type==='loot-use')gear?.delete(data[0]);
   }
 
@@ -11995,12 +12121,73 @@ function renderStreaks(){
 
 // Five-layer squad raids use the exact solo simulation. The host owns the
 // tower, enemies and loot. Local movement, aiming, grapples and bags stay responsive.
+// On a network stall several seconds of impacts can arrive at once. Yield to
+// rendering between complete packets. No world step may skip a preceding edit.
+function makeRaidInbox(apply,overflow,now=()=>performance.now(),defer=f=>setTimeout(f,0)){
+  const packets=[];
+  let cost=0,until=0,generation=0,scheduled=false;
+  function clear(){packets.length=0;cost=until=0;generation++;scheduled=false}
+  function drain(){
+    const id=generation;
+    if(scheduled)return;
+    const start=now();
+    if(start>=until){cost=0;until=start+16}
+    while(packets.length&&cost<7){
+      const before=now();
+      apply(...packets.shift());
+      if(id!==generation)return;
+      cost+=now()-before;
+    }
+    if(!packets.length)return;
+    scheduled=true;
+    defer(()=>{
+      if(generation!==id)return;
+      scheduled=false;cost=until=0;drain();
+    });
+  }
+  function push(id,p){
+    if(packets.length>=512){clear();overflow();return}
+    packets.push([id,p]);drain();
+  }
+  return {push,clear};
+}
+// Compare freshly damaged 8 m cubes, including the support bit on a girder.
+// The coordinates are voxel indices. Never use the presentation random stream.
+function damageHash(x,y,z){
+  const words=new Uint32Array(vox.buffer),imul=Math.imul;
+  let h=2166136261;
+  for(let i=x;i<x+32;i++)for(let j=z;j<z+32;j++){
+    const k=(i*XS+j*ZS+y)>>>2;
+    for(let m=k;m<k+8;m++)h=imul(h^(words[m]&0x3f3f3f3f),16777619);
+  }
+  return h>>>0;
+}
 const TowerNet=window.DDTower=(()=>{
   const peers=new Map(),readyList=new Map();
   const N={active:false,host:false,id:-1,peers,settling:false};
+  N.desync=reason=>{if(N.active&&!N.host)room.leave(reason)};
+  const inbox=makeRaidInbox(applyMessage,()=>N.desync('Connection fell behind. Reopen the room to play again.'));
+  const cuts=new Map();
+  let auditT=0;
+  N.noteCut=(x,y,z)=>{
+    if(!N.host||!live||done)return;
+    const a=clamp(vxOf(x)-16,0,WX-32),b=clamp(vyOf(y)-16,0,WY-32)&~3,c=clamp(vzOf(z)-16,0,WZ-32);
+    const k=(a>>4)*1024+(b>>4)*32+(c>>4);
+    if(cuts.size>=48)cuts.delete(cuts.keys().next().value);
+    cuts.set(k,[a,b,c]);
+  };
+  function audit(dt){
+    auditT-=dt;
+    if(auditT>0||!cuts.size)return;
+    auditT=.5;
+    for(let i=0;cuts.size&&i<2;i++){
+      const [k,pos]=cuts.entries().next().value;
+      cuts.delete(k);send('terrain',[...pos,damageHash(...pos)]);
+    }
+  }
   let room,ui,seed,loaded=false,live=false,done=false,timeout,bg,oldPause,downReason;
   let nextPose,nextState,nextStock,sinceState,confirm,roundVote,lastSent,watching;
-  let stateAt=0,waiting=false,sentAt=0,worldStamp='';
+  let stateAt=0,arrivedAt=0,waiting=false,sentAt=0,worldStamp='';
   const receipts=new Set();
   function pendingResult(){return !!(N.active&&N.host&&done&&receipts.size&&performance.now()-sentAt<3000)}
   function setWaiting(on){
@@ -12014,7 +12201,9 @@ const TowerNet=window.DDTower=(()=>{
     if(!running())return false;
     if(N.host)return document.hidden&&!room.localTabs?.()&&!room.training&&!SquadCheck.enabled;
     const seconds=Math.max(sinceState,(performance.now()-stateAt)/1000);
-    if(seconds>=8){room.leave('Lost the tower host. Your starting kit was returned.');return true}
+    // A fresh state can be waiting behind a burst of terrain edits. Keep
+    // controls held until replay catches up, but don't mistake it for a loss.
+    if(seconds>=8&&performance.now()-arrivedAt>=8000){room.leave('Lost the tower host. Your starting kit was returned.');return true}
     if(seconds>=2)setWaiting(true);
     return waiting;
   }
@@ -12054,6 +12243,7 @@ const TowerNet=window.DDTower=(()=>{
   function start(r,u,sd){
     if(N.active)stop();
     room=r;ui=u;seed=sd;
+    cuts.clear();auditT=0;inbox.clear();
     Object.assign(N,{active:true,id:r.id,host:r.host,settling:false});
     loaded=live=done=waiting=N.floorOpen=false;worldStamp='';receipts.clear();downReason='';nextPose=nextState=nextStock=sinceState=roundVote=0;
     lastSent=-1;watching=confirm=null;readyList.clear();peers.clear();
@@ -12093,7 +12283,7 @@ const TowerNet=window.DDTower=(()=>{
     if(!N.active||loaded)return;
     const words=new Uint32Array(vox.buffer),imul=Math.imul;
     let hash=0x811c9dc5;
-    for(let i=0;i<words.length;i++)hash=imul((hash^(words[i]&0x1f1f1f1f)),16777619);
+    for(let i=0;i<words.length;i++)hash=imul((hash^(words[i]&0x3f3f3f3f)),16777619);
     worldStamp=hash>>>0;
     loaded=true;$('coopStatus').textContent='Waiting for squad';
     const payload=[signature(),loadout()];
@@ -12111,7 +12301,7 @@ const TowerNet=window.DDTower=(()=>{
   function begin(looks){
     if(!loaded||live||done||!Array.isArray(looks))return;
     for(const row of looks)if(Array.isArray(row))dress(row[0],row[1]);
-    clearTimeout(timeout);stateAt=performance.now();live=true;$('coopLoad').hidden=true;$('coopTags').hidden=false;
+    clearTimeout(timeout);arrivedAt=stateAt=performance.now();live=true;$('coopLoad').hidden=true;$('coopTags').hidden=false;
     ui.hide();stage.inert=false;startRaid();last=performance.now();
     if(SquadCheck.enabled)SquadCheck.begin(broadcast,()=>send('move',pose()));
     if(N.host)broadcast(true);else send('move',pose());
@@ -12173,6 +12363,13 @@ const TowerNet=window.DDTower=(()=>{
       actorPoints(a);
     }
   }
+  // Inventory clicks can happen between frames. Send the same ordered delta
+  // immediately without moving the enemy snapshot clock or issuing a full sync.
+  N.publishStock=()=>{
+    if(!running()||!N.host||!peers.size)return;
+    const stock=CoopLoot.snapshot();
+    if(stock)send('stock',stock);
+  };
   function broadcast(force=false){
     if(!peers.size)return;
     if(force||nextState<=0){
@@ -12182,7 +12379,7 @@ const TowerNet=window.DDTower=(()=>{
       send('state',[round(P.raidT),round(exitT),rows,CoopFoes.snapshot(),+drop.open]);
     }
     if(force||nextStock<=0){
-      nextStock=.25;const stock=CoopLoot.snapshot();if(stock)send('stock',stock);
+      nextStock=.25;N.publishStock();
     }
   }
   function hurt(a,dmg,x,y,z){
@@ -12244,7 +12441,7 @@ const TowerNet=window.DDTower=(()=>{
     if(N.host){
       reconcile(dt);
       if(!running())return;
-      nextState-=dt;nextStock-=dt;broadcast();
+      audit(dt);nextState-=dt;nextStock-=dt;broadcast();
     }else{
       if((nextPose-=dt)<=0&&P.alive){send('move',pose());nextPose=1/20}
       if(stalled())return;
@@ -12253,6 +12450,13 @@ const TowerNet=window.DDTower=(()=>{
     if(SquadCheck.enabled)SquadCheck.step(dt);
   }
   function receive(id,p){
+    if(!N.host&&N.active&&live&&!done&&id===0&&p?.k==='tower'){
+      if(p.t==='state'&&Array.isArray(p.v)&&p.v.length===5&&Number.isFinite(p.v[0])&&p.v[0]>=lastSent)arrivedAt=performance.now();
+      inbox.push(id,p);
+    }
+    else applyMessage(id,p);
+  }
+  function applyMessage(id,p){
     if(!N.active||!p||p.k!=='tower'||typeof p.t!=='string'||!peers.has(id)||(!N.host&&id!==0))return;
     const {t,v}=p;
     if(done){
@@ -12266,6 +12470,13 @@ const TowerNet=window.DDTower=(()=>{
       return;
     }
     if(t==='check'&&SquadCheck.enabled)return SquadCheck.receive(v);
+    if(t==='terrain'&&!N.host){
+      if(!Array.isArray(v)||v.length!==4||!v.every(Number.isInteger))return;
+      const [x,y,z,hash]=v;
+      if(x<0||y<0||z<0||x>WX-32||y>WY-32||z>WZ-32||y%4)return;
+      if(damageHash(x,y,z)!==hash)N.desync('Terrain differs from the host. Refresh both games before rejoining.');
+      return;
+    }
     if(t.startsWith('loot-'))return CoopLoot.receive(id,t,v);
     if(t.startsWith('hit-'))return CoopHits.receive(id,t,v);
     if(N.host){
@@ -12328,6 +12539,7 @@ const TowerNet=window.DDTower=(()=>{
     }else if(running())finish([],true);
     clearTimeout(timeout);if(bg!=null)clearInterval(bg);bg=null;
     if(SquadCheck.enabled)SquadCheck.stop();
+    inbox.clear();cuts.clear();crushedActors.clear();
     blurInput();N.active=N.host=false;N.id=-1;live=loaded=done=waiting=N.floorOpen=false;receipts.clear();
     for(const a of peers.values())a.tag.remove();
     peers.clear();readyList.clear();confirm=watching=null;
@@ -12392,7 +12604,7 @@ const SquadCheck=(()=>{
   function terrain(){
     const words=new Uint32Array(vox.buffer),imul=Math.imul;
     let h=2166136261;
-    for(let i=0;i<words.length;i++)h=imul(h^(words[i]&0x1f1f1f1f),16777619);
+    for(let i=0;i<words.length;i++)h=imul(h^(words[i]&0x3f3f3f3f),16777619);
     return (h>>>0).toString(16).padStart(8,'0');
   }
   function digest(data){
@@ -13061,7 +13273,7 @@ const ROOM=(()=>{
   let pending,active;
   // Share a rendezvous address with older builds so a version mismatch can
   // be reported before an incompatible guest is allowed into the raid.
-  const protocol=3, versionError='Game versions differ. Refresh both games and rejoin the room.';
+  const protocol=4, versionError='Game versions differ. Refresh both games and rejoin the room.';
   const onlineOnly=/(?:^|[?&])online=1(?:&|$)/.test(window.location?.search||'');
   const noLink='Could not open a direct game connection. Retry on another network or ask a different player to host.';
   const R={phase:'idle',training:false,host:false,id:-1,code:'',mode:'coop',players:[],seed:0,online:false,status:'',error:'',
@@ -13146,7 +13358,7 @@ const ROOM=(()=>{
       if(!live()||!Array.isArray(a)||links.get(l.key)!==l)return;
       l.last=Date.now();
       const [t,b,c,d,f]=a;
-      if(t==='x'){if(host)drop(l);else leave(b==='version'?versionError:b==='full'?'Room full.':b==='busy'?'Raid already started.':'Host closed the room.');return}
+      if(t==='x'){if(host)drop(l);else leave(b==='version'?versionError:b==='full'?'Room full.':b==='busy'?'Raid already started. Join when the host opens the next round.':'Host closed the room.');return}
       if(host&&l.id===-1){
         if(t!=='h')return;
         if(c!==protocol){
