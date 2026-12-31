@@ -754,19 +754,26 @@ void main(){
     vec3 ng=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(ng,uCam-vW)<0.0)ng=-ng;
     n0=normalize(mix(n0,ng,brk));
   }
-  float det=uDet*(1.0-smoothstep(8.0,34.0,length(vW-uCam)));   // the bumps and the finest work fade off with distance
+  float dc=length(vW-uCam);
+  float det=uDet*(1.0-smoothstep(8.0,34.0,dc));
+  float wearDetail=uDet*(1.0-smoothstep(5.0,16.0,dc));
   vec4 nA=nz(uv*0.07), nB=nz(uv*0.62+vec2(0.37,0.11));            // blobs from a tenth of a metre to two metres, and a fine grain
   float blot=nA.b, grain=nB.g*0.55+nA.a*0.45, fine=nB.r-0.5;   // the body of the surface, and a fine speckle that only tints it
   vec3 base=uPal[m];
   float hgt=grain*0.45, bump=0.1, gloss=16.0, spec=0.0, fres=0.05;
+  float metal=0.0, dust=0.0;
   if(m==8||m==1||m==10||m==26||m==2||m==17){
     // concrete, plaster and stone: aggregate just under the surface, damp patches, dirt washed down the face, hairline cracks
     base*=0.95+0.1*grain+0.04*fine;
     base=mix(base,base*0.86,smoothstep(0.68,1.0,blot)*0.4);
     base*=1.0-0.12*side*smoothstep(0.6,1.0,nz(vec2(uv.x*0.9,uv.y*0.06+3.0)).a);
-    float cr=smoothstep(0.962,1.0,ridge(nA.g))*det;   // hairline cracks, and only near enough to make them out
-    base*=1.0-0.42*cr; hgt-=0.45*cr;
+    float cr=smoothstep(.972,1.0,ridge(nA.g))*smoothstep(.42,.7,nA.a)*det;
+    base*=1.0-.34*cr; hgt-=.45*cr;
     bump=0.085; gloss=14.0; spec=0.03;
+    if(up>.5 && m!=17){
+      float worn=smoothstep(.68,1.0,blot)*det;
+      spec=mix(spec,.2,worn); gloss=mix(gloss,60.0,worn); fres=mix(fres,.12,worn); bump*=1.0-.5*worn;
+    }
     if(m==1){   // the frame: cast panels with a seam every two metres
       float sy=abs(fract(vW.y*0.5+0.5)-0.5), sx=abs(fract((abs(n0.x)>0.5?vW.z:vW.x)*0.5+0.5)-0.5);
       float seam=(1.0-smoothstep(0.0,0.04,min(sy,sx)))*side;
@@ -803,17 +810,24 @@ void main(){
     base=mix(base,vec3(0.42,0.17,0.07)*(0.82+0.36*grain),rust*0.8);
     gloss=mix(60.0,8.0,rust); spec=mix(0.2,0.04,rust); fres=mix(0.16,0.05,rust); bump=mix(0.05,0.16,rust);
     hgt=grain*0.4+rust*0.35;
+    float wear=0.0;
+    metal=(1.0-rust)*((m==21||m==22||m==23) ? .45 : 1.0);
     if(m==21||m==22||m==23||m==14){   // containers and roofing: corrugated, and dented here and there
       float w=cos(uv.x*4.2*6.2831853);
       base*=0.93+0.1*(w*0.5+0.5);
       hgt+=w*1.6-0.5*smoothstep(0.93,1.0,ridge(nA.a));   // the ribs are a shape, so the light does the work
       bump=max(bump,0.22);
+      // The container ribs rub down to steel at their crests.
+      wear=smoothstep(.45,1.0,w)*smoothstep(.45,.8,nB.b)*(1.0-rust)*wearDetail;
+      base=mix(base,vec3(.5,.48,.45),wear*.55);
     }
     if(m==27){   // girders: rows of rivets
       float r=1.0-smoothstep(0.33,0.44,length(abs(fract(uv*2.0)-0.5)));
       base*=1.0+0.35*r; hgt+=r*1.2; bump=max(bump,0.18);
+      wear=r*.6*wearDetail;
     }
     if(m==18){ float b=smoothstep(0.4,0.5,abs(fract(uv.y*3.0)-0.5)); base*=1.0-0.22*b; hgt+=b*1.2; }   // drums: rolling hoops
+    metal=max(metal,wear); spec+=wear*.22; gloss=mix(gloss,90.0,wear*.6);
   }else if(m==19||m==16){
     float sc2=(m==19?4.0:2.0); vec2 e=abs(fract(uv*sc2)-0.5);
     float edge=max(e.x,e.y);
@@ -826,7 +840,7 @@ void main(){
   }else if(m==3||m==5){
     base*=0.89+0.22*grain+0.06*fine; hgt=grain;
     base=mix(base,base*0.87,smoothstep(0.62,0.98,blot));
-    bump=0.22; gloss=8.0;
+    bump=0.16; gloss=8.0;
     if(m==5){ hgt+=0.5*sin(uv.x*9.0+nA.g*6.0); spec=0.04; }   // ripples in the sand
   }else if(m==4){
     if(side>0.5){ base=uPal[3]*(0.86+0.28*grain); hgt=grain; bump=0.2; }   // the dirt it grows in, at the sides
@@ -851,19 +865,28 @@ void main(){
     base=mix(base,vec3(0.07,0.07,0.08),smoothstep(0.48,0.52,fract(uv.x+uv.y+0.001)));
     base=mix(base,vec3(0.3,0.3,0.32),smoothstep(0.55,0.85,blot)*0.5);
     base*=0.95+0.1*grain; gloss=40.0; spec=0.12; bump=0.07;
+    metal=smoothstep(.55,.85,blot)*.6;
   }else if(m==31){
     base*=0.84+0.3*grain; hgt=grain;
     float cr=smoothstep(0.93,1.0,ridge(nA.g));
     base*=1.0-0.45*cr; hgt-=cr*0.8; bump=0.22;
   }else{ base*=0.93+0.14*grain; }
+  // Vary gloss using the existing two noise samples.
+  float rough=nA.g*.55+nB.b*.45;
+  gloss*=mix(1.0,.4+1.2*rough,det);
+  spec*=mix(1.0,.45+1.1*rough,det);
+  hgt+=fine*.09*(1.0-smoothstep(1.5,7.0,dc));
   if(m!=30&&m!=7){   // blown sand lies on everything flat, and has got into the face of everything else
-    float du=smoothstep(0.5,0.92,nA.b*0.65+nB.g*0.35)*(up>0.5?0.55:0.14);
-    base=mix(base,vec3(0.82,0.62,0.39)*(0.9+0.2*grain),du); spec*=1.0-du; fres*=1.0-du*0.7;
+    dust=smoothstep(.5,.92,nA.b*.65+nB.g*.35)*(up>.5 ? .55 : .14);
+    if(m!=31&&m!=15) dust=max(dust,(1.0-vAO)*(up>.5 ? .53 : up>-.5 ? .24 : 0.0)*det);
+    base=mix(base,vec3(.82,.62,.39)*(.9+.2*grain),dust);
+    spec*=1.0-dust; fres*=1.0-dust*.7; metal*=1.0-dust;
   }
   if(brk>0.004&&m!=30){   // and it is raw underneath: rougher, duller, the colour of the inside
     base*=1.0-brk*(0.07+0.2*nB.r); hgt=mix(hgt,grain*1.2+nB.r*0.5,brk); bump=mix(bump,max(bump,0.24),brk); spec*=1.0-0.75*brk; fres*=1.0-0.6*brk;
+    metal*=1.0-.7*brk;
   }
-  if(sc){ base=base*mix(0.26,0.4,brk)+vec3(0.018); spec*=0.25; gloss=8.0; bump*=0.7; }   // soot, where a blast has been
+  if(sc){ base=base*mix(0.26,0.4,brk)+vec3(0.018); spec*=0.25; gloss=8.0; bump*=0.7; metal*=.2; }   // soot, where a blast has been
   vec3 n=det>0.02?bumped(n0,vW,hgt,bump*det*.66):n0;
   if(m==30){ o=vec4(fogged((base*1.3+0.08)*uEmis,vW),1.0); return; }   // lamps just glow
   float ao=0.33+0.67*vAO;
@@ -875,6 +898,7 @@ void main(){
     base=mix(base,vec3(.38,.175,.096),rust*.55);
     base*=1.0-.22*weld*det;
     fres+=.09*(1.0-rust);
+    metal*=1.0-rust;
   }
   if(n0.y>0.6 && uContacts>0){
     float shade=0.0;
@@ -890,8 +914,30 @@ void main(){
   float sh=dot(n0,uSun)>0.001?shadowAt(vW,n0):1.0;
   vec3 lit=base*((mix(uGndC,uSkyC,n.y*0.5+0.5)+lavaGlow(vW,n))*ao+uSunC*ndl*sh*(0.5+0.5*vAO)+pointL(vW,n));
   vec3 V=normalize(uCam-vW);
-  if(spec>0.0&&ndl>0.0)lit+=uSunC*spec*pow(max(dot(n,normalize(V+uSun)),0.0),gloss)*sh;
-  lit+=uSkyC*fres*pow(1.0-max(dot(n,V),0.0),4.0)*ao;
+  float fresEdge=1.0-clamp(dot(n,V),0.0,1.0), grazing=fresEdge*fresEdge*fresEdge;
+  float rim=grazing*fresEdge;
+  metal*=det;
+  vec3 tint=mix(vec3(1.0),base*2.2+.12,metal*.7);
+  if(spec>0.0&&ndl>0.0){
+    float nh=max(dot(n,normalize(V+uSun)),0.0);
+    float sheen=spec*pow(nh,gloss);
+    if(metal>.01) sheen+=metal*.06*pow(nh,gloss*.12+3.0);
+    lit+=uSunC*tint*sh*sheen;
+  }
+  lit+=uSkyC*fres*rim*ao;
+  // Approximate the reflected environment from the current deck's light.
+  if(metal>.01){
+    float ry=reflect(-V,n).y;
+    vec3 env=mix(uFogC,uSkyC,clamp(ry*1.6,0.0,1.0));
+    if(ry<0.0) env=mix(uFogC,uGndC,min(-ry*2.5,1.0))+lavaGlow(vW,vec3(0.0,-1.0,0.0))*min(-ry*2.0,1.0);
+    lit+=env*tint*(ao*metal*(.07+.45*rim));
+    if(uPLC.r+uPLC.g+uPLC.b>0.0){
+      vec3 Lp=uPL.xyz-vW; float d2=dot(Lp,Lp), at=clamp(1.0-d2/max(.001,uPL.w*uPL.w),0.0,1.0);
+      float nh=max(dot(n,normalize(V+Lp*inversesqrt(d2+.0001))),0.0);
+      lit+=uPLC*tint*(metal*at*at*.6*pow(nh,gloss*.4+6.0));
+    }
+  }
+  lit+=uSunC*base*(dust*det*.45*grazing*ndl*sh);
   if(m==31 && !sc){
     float hot=1.0-smoothstep(-.5,2.6,vW.y);
     float line=abs(nA.g*.54+nA.a*.32+nB.g*.14-.49);
@@ -949,7 +995,7 @@ layout(location=3) in vec4 iB;
 layout(location=4) in vec4 iC;
 layout(location=5) in vec4 iCol;
 uniform mat4 uVP;
-out vec3 vW; out vec3 vN; out vec3 vL; out vec3 vNL; out vec4 vC;
+out vec3 vW; out vec3 vN; out vec3 vL; out vec3 vNL; out vec4 vC; out float vPartY;
 void main(){
   vec4 p=vec4(aP,1.0);
   vec3 w=vec3(dot(iA,p),dot(iB,p),dot(iC,p));
@@ -957,11 +1003,13 @@ void main(){
   vec3 nn=aN/max(s2,vec3(1e-8));
   vN=vec3(dot(iA.xyz,nn),dot(iB.xyz,nn),dot(iC.xyz,nn));
   vL=aP*sqrt(s2); vNL=aN;
+  vPartY=aP.y;  // keep the sign through interpolation so a cylinder darkens only at the joins
   vW=w; vC=iCol;
   gl_Position=uVP*vec4(w,1.0);
 }`;
 const PART_FS = GLSL_LIGHT + `
-in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vNL; in vec4 vC;
+in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vNL; in vec4 vC; in float vPartY;
+uniform float uDet;
 out vec4 o;
 void main(){
   int fl=int(vC.a*255.0+0.5);
@@ -979,7 +1027,7 @@ void main(){
   vec3 nl=abs(vNL);
   vec2 puv = nl.y>max(nl.x,nl.z) ? vL.xz : (nl.x>nl.z ? vL.zy : vL.xy);   // across the face of this part
   vec4 pa=nz(puv*1.6+vec2(0.21,0.63));
-  float hp=pa.g*0.6+pa.a*0.4, bk=0.0, gl=40.0, sp=0.0;
+  float hp=pa.g*0.6+pa.a*0.4, bk=0.0, gl=40.0, sp=0.0, soft=0.0, fuzz=.14;
   if(fl==9||fl==10){
     // A stationary skin of obsidian with a hotter core visible in fissures.
     // Coordinates are local so the fissures deform with each articulated bone.
@@ -1001,11 +1049,14 @@ void main(){
   }else if(fl==6){   // blotched, and a long way from well
     col*=0.86+0.24*pa.a;
     col=mix(col,vec3(0.22,0.04,0.03),smoothstep(0.78,0.96,pa.b)*0.6);
-    bk=0.01;
+    bk=0.01; soft=.6;
   }else if(fl==2){   // cloth: a weave you can just make out
     vec4 pw=nz(puv*9.0+vec2(0.4,0.1));
     col*=0.95+0.07*pw.g+0.05*(pw.r-0.5);
-    hp=pw.g*0.5+pa.g*0.5; bk=0.012;
+    hp=pw.g*0.5+pa.g*0.5; bk=0.012; fuzz=.24;
+  }else if(fl==11){   // exposed skin, distinct from the two lava materials
+    col*=.95+.09*pa.a;
+    soft=1.0; gl=14.0; sp=.07; bk=.004;
   }else if(fl==4||fl==5){   // metal, and polish: drawn out along the part, with the odd scratch
     vec4 pb=nz(vec2(puv.x*7.0,puv.y*0.4+3.0));
     col*=0.975+0.04*pb.g+0.025*(pb.r-0.5);
@@ -1014,21 +1065,28 @@ void main(){
   }
   if(bk>0.0)n=bumped(n,vW,hp,bk);
   vec3 V=normalize(uCam-vW);
-  float ndl=max(dot(n,uSun),0.0);
-  float sh=ndl>0.001?shadowAt(vW,n):1.0;
-  vec3 amb=mix(uGndC,uSkyC,n.y*0.5+0.5)+lavaGlow(vW,n);
+  float nds=dot(n,uSun), ndv=clamp(dot(n,V),0.0,1.0);
+  // Wrap sunlight around curved forms. Sample the shadow map only once.
+  float wrap=(.18+.22*soft)*uDet, nd0=max(nds,0.0);
+  float ndl=mix(nd0,max((nds+wrap)/(1.0+wrap),0.0),.7);
+  float sh=ndl>.001 ? shadowAt(vW+uSun*(nd0>.001 ? 0.0 : .22),n) : 1.0;
+  float joint=smoothstep(.3,.5,abs(vPartY))*(1.0-nl.y);
+  float ao=(1.0-.2*max(-n.y,0.0))*(1.0-.17*joint);
+  vec3 amb=(mix(uGndC,uSkyC,n.y*.5+.5)+lavaGlow(vW,n)+uSkyC*.16*(.35+.65*ndv))*ao;
   vec3 lit=col*(amb+uSunC*ndl*sh+pointL(vW,n));
-  lit+=uSkyC*pow(1.0-max(dot(n,V),0.0),3.0)*(fl==4?0.3:fl==5?0.26:0.14);
-  if(sp>0.0){
+  if(soft>0.0) lit+=col*vec3(.5,.12,.06)*uSunC*soft*.3*sh*max(ndl-nd0,0.0);
+  float edge=1.0-ndv, rim=edge*edge*edge;
+  lit+=uSkyC*rim*(fl==4 ? .3 : fl==5 ? .26 : fuzz)*ao;
+  lit+=uSunC*(.25+.75*col)*rim*sh*smoothstep(-.1,.5,nds)*max(dot(-V,uSun)+.35,0.0)*.36*uDet;
+  if(fl==4||fl==5){
     // Reflections across a curved gun or armor plate from sky and ground.
     float band=reflect(-V,n).y;
     vec3 env=mix(uGndC*.19,uSkyC*.46,smoothstep(-.17,.24,band));
     env+=vec3(.47,.56,.68)*max(0.0,1.0-abs(band-.23)*6.0);
     lit+=sp*env*(.52+.48*sh);
-    lit+=uSunC*sp*pow(max(dot(n,normalize(V+uSun)),0.0),gl)*sh;
   }
-  float rim=1.0-clamp(dot(n,V),0.0,1.0);
-  lit+=vec3(.081,.113,.158)*rim*rim*max(0.0,dot(n,vec3(-.58,.66,-.48)));
+  if(sp>0.0) lit+=uSunC*sp*pow(max(dot(n,normalize(V+uSun)),0.0),gl)*sh;
+  lit+=vec3(.081,.113,.158)*edge*edge*max(0.0,dot(n,vec3(-.58,.66,-.48)));
   o=vec4(fogged(lit,vW),1.0);
 }`;
 const PARTD_VS = `
@@ -2252,7 +2310,7 @@ function carve(wx, wy, wz, r, mode, src, replay) {
       if (d2 <= er * er) {
         vox[o + y] = 0; n++; frame |= FRAME[m];
         if (carvedN < 64) { const k = carvedN * 4; CARVED[k] = x; CARVED[k + 1] = y; CARVED[k + 2] = z; CARVED[k + 3] = m; carvedN++; }
-        else if (R() < .12) { const k = ((R() * 64) | 0) * 4; CARVED[k] = x; CARVED[k + 1] = y; CARVED[k + 2] = z; CARVED[k + 3] = m; }
+        else if (fxR() < .12) { const k = ((fxR() * 64) | 0) * 4; CARVED[k] = x; CARVED[k + 1] = y; CARVED[k + 2] = z; CARVED[k + 3] = m; }
         if (!replay && mm === M.BARREL && (mode !== 1 || d2 > 20)) queueBoom(wxOf(x) + .12, wyOf(y) + .12, wxOf(z) + .12, src);
       } else if (mode === 1 && (m & SCORCH) === 0 && mm !== M.BEDROCK && mm !== M.GIRDER && d2 <= (er + 2.2) * (er + 2.2) && (shared ? lhash(x,y,z) / 4294967296 : R()) < .8) { vox[o + y] = m | SCORCH; changed = 1; }   // (the frame takes no scorch marks: on it that bit means cut loose)
     }
@@ -2401,7 +2459,7 @@ function collapse(b) {
   let k = 0;
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
     const o = x * XS + z * ZS;
-    for (let y = yG; y <= yT; y++) { const m = vox[o + y]; if (m && !FRAME[m]) { vox[o + y] = 0; if ((k++ & 15) === 0) debrisVoxel(x, y, z, m, rr(-2, 2), rr(0, 2), rr(-2, 2), 1); } }
+    for (let y = yG; y <= yT; y++) { const m = vox[o + y]; if (m && !FRAME[m]) { vox[o + y] = 0; if ((k++ & 15) === 0) debrisVoxel(x, y, z, m, fxr(-2, 2), fxr(0, 2), fxr(-2, 2), 1); } }
   }
   // Whatever was fixed to it higher up tears away: a foot bridge, a neighbour's canopy. Otherwise the upper floors could be
   // left hanging from a plank.
@@ -2409,10 +2467,10 @@ function collapse(b) {
   for (let x = X0; x <= X1; x++) for (let z = Z0; z <= Z1; z++) {
     if (x >= x0 && x <= x1 && z >= z0 && z <= z1) continue;
     const o = x * XS + z * ZS;
-    for (let y = yT + 1; y <= yC; y++) { const m = vox[o + y]; if (m && !FRAME[m]) { vox[o + y] = 0; if ((k++ & 7) === 0) debrisVoxel(x, y, z, m, rr(-2, 2), rr(0, 2), rr(-2, 2), 1); } }
+    for (let y = yT + 1; y <= yC; y++) { const m = vox[o + y]; if (m && !FRAME[m]) { vox[o + y] = 0; if ((k++ & 7) === 0) debrisVoxel(x, y, z, m, fxr(-2, 2), fxr(0, 2), fxr(-2, 2), 1); } }
   }
   const mx = wxOf((x0 + x1) / 2), mz = wxOf((z0 + z1) / 2), my = wyOf(yG);
-  for (let i = 0; i < 26; i++) dust(mx + rr(-1, 1) * (x1 - x0) * VS * .5, my + rr(.2, 2.5), mz + rr(-1, 1) * (z1 - z0) * VS * .5, rr(1.6, 3.4), .62, .6, .56, .55);
+  for (let i = 0; i < 26; i++) dust(mx + fxr(-1, 1) * (x1 - x0) * VS * .5, my + fxr(.2, 2.5), mz + fxr(-1, 1) * (z1 - z0) * VS * .5, fxr(1.6, 3.4), .62, .6, .56, .55);
   sfxAt('collapse', mx, my + 1, mz);
   shakeAt(mx, my + 1, mz, 1.1);
   worldEdited(X0, yG, Z0, X1, Math.min(WY - 1, yG + 62), Z1, true);
@@ -2427,7 +2485,7 @@ function makeIsland(s, e) {
   if (x0 < ISLB[0]) ISLB[0] = x0; if (y0 < ISLB[1]) ISLB[1] = y0; if (z0 < ISLB[2]) ISLB[2] = z0; if (x1 > ISLB[3]) ISLB[3] = x1; if (y1 > ISLB[4]) ISLB[4] = y1; if (z1 > ISLB[5]) ISLB[5] = z1;
   const sx = x1 - x0 + 1, sy = y1 - y0 + 1, sz = z1 - z0 + 1;
   if (n <= 28 || sx > 250 || sy > 250 || sz > 250) {
-    for (let t = s, i = 0; t < e; t++, i++) { const p = ITOUCH[t], m = vox[p] & 63; vox[p] = 0; if (n <= 28 || i % 23 === 0) debrisVoxel((p / XS) | 0, p % WY, ((p / WY) | 0) % WZ, m, rr(-.6, .6), rr(-.5, .5), rr(-.6, .6), 1); }
+    for (let t = s, i = 0; t < e; t++, i++) { const p = ITOUCH[t], m = vox[p] & 63; vox[p] = 0; if (n <= 28 || i % 23 === 0) debrisVoxel((p / XS) | 0, p % WY, ((p / WY) | 0) % WZ, m, fxr(-.6, .6), fxr(-.5, .5), fxr(-.6, .6), 1); }
     return;
   }
   const cells = new Int32Array(n);
@@ -2444,7 +2502,7 @@ function colStats(cells, n, sx, sz) {
 // `from`: the body this one is what is left of. It keeps that body's mesh, with the storeys it has lost clipped off (cy, in voxels)
 function spawnBody(cells, n, x0, y0, z0, sx, sy, sz, vy, from, cut) {
   const st = colStats(cells, n, sx, sz), tl = n > 3000 ? .04 : .22;
-  const b = { x0, y0, z0, sx, sy, sz, n, cells, bot: st.bot, cnt: st.cnt, vao: null, vbo: null, nq: 0, cy: 0, off: 0, vy, rx: 0, rz: 0, wx: rr(-tl, tl), wz: rr(-tl, tl), model: new Float32Array(16), t: 0 };
+  const b = { x0, y0, z0, sx, sy, sz, n, cells, bot: st.bot, cnt: st.cnt, vao: null, vbo: null, nq: 0, cy: 0, off: 0, vy, rx: 0, rz: 0, wx: fxr(-tl, tl), wz: fxr(-tl, tl), model: new Float32Array(16), t: 0 };
   if (fbodies.length >= 10) { crumble(b, 0); return; }
   if (from && from.vao) { b.vao = from.vao; b.vbo = from.vbo; b.nq = from.nq; b.cy = from.cy + cut; b.rx = from.rx; b.rz = from.rz; b.wx = from.wx; b.wz = from.wz; from.vao = from.vbo = null; fbodies.push(b); return; }
   const PY = sy + 2, PZ = sz + 2, need = (sx + 2) * PY * PZ;
@@ -2463,7 +2521,7 @@ function pancake(b, dv) {
   for (let i = 0; i < b.n; i++) if (((b.cells[i] >> 8) & 255) < cut) nb++;
   const lo = new Int32Array(nb), hi = new Int32Array(b.n - nb); let a = 0, h = 0;
   for (let i = 0; i < b.n; i++) { const c = b.cells[i], ly = (c >> 8) & 255; if (ly < cut) lo[a++] = c; else hi[h++] = (c & ~0xFF00) | ((ly - cut) << 8); }
-  if (nb) { const st = colStats(lo, nb, b.sx, b.sz); crumble({ x0: b.x0, y0: b.y0, z0: b.z0, sx: b.sx, sy: cut, sz: b.sz, n: nb, cells: lo, bot: st.bot, cnt: st.cnt }, dv); }
+  if (nb) { const st = colStats(lo, nb, b.sx, b.sz); crumble({ x0: b.x0, y0: b.y0, z0: b.z0, sx: b.sx, sy: cut, sz: b.sz, n: nb, cells: lo, vy: b.vy, bot: st.bot, cnt: st.cnt }, dv); }
   if (h) spawnBody(hi, h, b.x0, b.y0 + dv + cut, b.z0, b.sx, b.sy - cut, b.sz, Math.min(-1.5, b.vy * .5), b, cut);
 }
 function bodyBlocked(b, dv) {
@@ -2477,7 +2535,7 @@ function bodyBlocked(b, dv) {
 function bodiesStep(dt) {
   for (let i = fbodies.length - 1; i >= 0; i--) {
     const b = fbodies[i]; b.t += dt; b.vy = Math.max(-45, b.vy - 17 * dt); const ny = b.off + b.vy * dt;
-    b.rx += b.wx * dt; b.rz += b.wz * dt;
+    b.rx += b.wx * dt; b.rz += b.wz * dt; bodyShed(b, dt);
     // it can drop a long way between two decks, so it goes down a voxel at a time and cannot skip through a floor
     const dv1 = Math.floor(ny * IVS + 1e-4); let dv = Math.floor(b.off * IVS + 1e-4), hit = false;
     while (dv > dv1) { if (bodyBlocked(b, dv - 1)) { hit = true; break; } dv--; }
@@ -2517,7 +2575,7 @@ function crumble(b, dv) {
     const o = x * XS + z * ZS; let y = clamp(b.y0 + b.bot[k] + dv, 1, WY - 2);
     while (y < WY - 2 && vox[o + y] !== 0) y++;
     while (y > 1 && vox[o + y - 1] === 0) y--;
-    if (y < LAVAV - 3) continue;   // straight into the lava: gone
+    if (y < LAVAV - 3) { lavaTook(x, z); continue; }   // straight into the lava: gone
     const kk = Math.max(1, Math.round(Math.min(cn * .42, 5 + cn * .1) + roll() - .5)); let top = -1;
     for (let i = 0; i < kk && y + i < WY - 2 && vox[o + y + i] === 0; i++) { const m = mats[start[k] + ((roll() * cn) | 0)]; vox[o + y + i] = roll() < .35 || frameMat(m) ? M.RUBBLE : m; mine.add(o + y + i); top = y + i; }   // only into open air: nothing that stands there is written over
     if (top >= 0) { tops.set(x * WZ + z, top); if (y < yLow) yLow = y; }
@@ -2535,9 +2593,9 @@ function crumble(b, dv) {
   }
   const wx0 = wxOf(b.x0), wz0 = wxOf(b.z0), wx1 = wxOf(b.x0 + sx), wz1 = wxOf(b.z0 + sz), by = wyOf(b.y0 + dv), mx = (wx0 + wx1) / 2, mz = (wz0 + wz1) / 2;
   const big = b.n > 300, nd = Math.min(big ? 170 : 40, b.n);
-  for (let i = 0; i < nd; i++) { const c = b.cells[(R() * b.n) | 0]; debrisVoxel(b.x0 + (c & 255), b.y0 + ((c >> 8) & 255) + dv, b.z0 + ((c >> 16) & 255), c >>> 24, rr(-4, 4), rr(1, 6), rr(-4, 4), big ? 1.4 : 1); }
+  crumbleBurst(b, dv, nd, big);
   const np = Math.min(46, 4 + (b.n / 120) | 0);
-  for (let i = 0; i < np; i++) dust(rr(wx0, wx1), by + rr(.1, 1.6), rr(wz0, wz1), rr(1.4, big ? 4.2 : 2.2), .6, .58, .55, .6);
+  for (let i = 0; i < np; i++) dust(fxr(wx0, wx1), by + fxr(.1, 1.6), fxr(wz0, wz1), fxr(1.4, big ? 4.2 : 2.2), .6, .58, .55, .6);
   if (big) { sfxAt('collapse', mx, by, mz); shakeAt(mx, by, mz, 1.5); } else sfxAt('thud', mx, by, mz);
   const my0 = Math.max(1, yLow - 2);
   for (const p of mine) if (vox[p] !== 0) dmgVoxel((p / XS) | 0, p % WY, ((p % XS) / ZS) | 0);   // a heap of rubble is a heap, not a stack of cubes
@@ -2708,6 +2766,35 @@ function dropNav(L, x, z) {
 function DIRK(dx, dz) { return dz < 0 ? 0 : dx > 0 ? 1 : dz > 0 ? 2 : 3; }
 function navOk(x, z, L) { const cx = Math.floor(x + HALF), cz = Math.floor(z + HALF); if (cx < 1 || cz < 1 || cx >= NAV - 1 || cz >= NAV - 1) return false; const i = L * NN + cx * NAV + cz; return navFloor[i] >= 0 && navOpen[i] !== 0; }
 function navY(x, z, L) { return wyOf(navFloor[L * NN + clamp(Math.floor(x + HALF), 0, NAV - 1) * NAV + clamp(Math.floor(z + HALF), 0, NAV - 1)]); }
+
+// ===== only for show: a falling piece of the world sheds bits on the way down, and the lava answers where it goes in =====
+// Called from bodiesStep and crumble in 20_world.js. Nothing here changes the world, a body, or R(): it only makes debris,
+// sparks and sound, and draws its numbers from fxR, so it may differ from one machine to the next.
+// bits shaken loose from a body on its way down
+function bodyShed(b, dt) {
+  if (b.n < 60 || b.vy > -3 || fxR() > dt * 12 * bBudget) return;
+  const c = b.cells[(fxR() * b.n) | 0];
+  debrisVoxel(b.x0 + (c & 255), b.y0 + ((c >> 8) & 255) + Math.floor(b.off * IVS), b.z0 + ((c >> 16) & 255), c >>> 24, fxr(-1.2, 1.2), b.vy * .5, fxr(-1.2, 1.2), 1);
+}
+// a column of a fallen body has gone into the lava at voxel (x, z): a line of fire where it went in, and the sound of it once
+let lavaTookT = -1, lavaTookN = 0;
+function lavaTook(x, z) {
+  if (T !== lavaTookT) { lavaTookT = T; lavaTookN = 0; }
+  const n = lavaTookN++, wx = wxOf(x) + .12, wz = wxOf(z) + .12;
+  if (n % 7 === 0 && n < 120) lavaSpit(wx, wz, 3);
+  if (n === 7) { sfxAt('splash', wx, LAVA_Y, wz, 1.2); sfxAt('sizzle', wx, LAVA_Y, wz, 1); }
+}
+
+// ===== only for show: the pieces that fly off where a falling piece of the world lands =====
+// Called from crumble in 20_world.js in place of the loop that threw them at random. They are thrown outwards from the
+// middle of the piece, harder the faster it came down. Debris only: nothing here changes the world or uses R().
+function crumbleBurst(b, dv, nd, big) {
+  const vi = clamp(-(b.vy || 0), 2, 34), out = 1.6 + vi * .2, hx = b.sx * .5, hz = b.sz * .5;
+  for (let i = 0; i < nd; i++) {
+    const c = b.cells[(fxR() * b.n) | 0], lx = (c & 255) - hx, lz = ((c >> 16) & 255) - hz, ll = Math.hypot(lx, lz) + 2, q = out * fxr(.35, 1.15);
+    debrisVoxel(b.x0 + (c & 255), b.y0 + ((c >> 8) & 255) + dv, b.z0 + ((c >> 16) & 255), c >>> 24, lx / ll * q + fxr(-1.6, 1.6), fxr(1, 3.2 + vi * .16), lz / ll * q + fxr(-1.6, 1.6), big ? 1.4 : 1);
+  }
+}
 
 // Fixed distance operations keep quarter-metre cuts identical on mobile and desktop.
 const mapDistance=(x,z)=>Math.sqrt(x*x+z*z);
@@ -3221,6 +3308,14 @@ function genWorld(sd) {
   for (const b of buildings) { b.alive = true; b.dirty = false; b.t = 0; b.S0 = Math.max(1, support(b)); }
 }
 
+// ===== numbers for things that are only for show =====
+// Debris, dust, sparks and the pitch of a sound take their numbers from here, never from R(). How many of them there are in a
+// frame depends on the frame rate and the quality level, so they must not use up the numbers the game itself goes by: two
+// machines playing the same raid may then differ in what the dust does, and in nothing else.
+let fxSeed = 0x2F6E2B1;
+const fxR = () => { let t = fxSeed = (fxSeed + 0x6D2B79F5) >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const fxr = (a, b) => a + fxR() * (b - a);
+
 // ===== effects: particles, tracers, debris, sound, shake =====
 // ---- particles ----
 const PMAX = 1300;
@@ -3231,7 +3326,7 @@ let pHead = 0, pBudget = 1;   // pBudget < 1 thins out particle spawns on slow d
 function part(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, cell, kind, grav, drag) {
   const i = pHead; pHead = (pHead + 1) % PMAX; const j = i * 3, c = i * 4;
   pP[j] = x; pP[j + 1] = y; pP[j + 2] = z; pV[j] = vx; pV[j + 1] = vy; pV[j + 2] = vz; pLife[i] = pMaxL[i] = life; pS0[i] = s0; pS1[i] = s1;
-  pRot[i] = R() * TAU; pRV[i] = rr(-1.5, 1.5); pG[i] = grav; pDrag[i] = drag; pCol[c] = r; pCol[c + 1] = g; pCol[c + 2] = b; pCol[c + 3] = a; pCell[i] = cell; pKind[i] = kind;
+  pRot[i] = fxR() * TAU; pRV[i] = fxr(-1.5, 1.5); pG[i] = grav; pDrag[i] = drag; pCol[c] = r; pCol[c + 1] = g; pCol[c + 2] = b; pCol[c + 3] = a; pCell[i] = cell; pKind[i] = kind;
 }
 function partsStep(dt) {
   const B = SB_PART;
@@ -3249,35 +3344,35 @@ function partsStep(dt) {
   }
 }
 function dust(x, y, z, size, r, g, b, a) {
-  if (R() > pBudget) return;
-  part(x, y, z, rr(-.6, .6), rr(.1, .9), rr(-.6, .6), rr(1.3, 2.6), size * .45, size * 1.7, r * 255, g * 255, b * 255, a * 255, 1, 3, -.15, 1.4);
+  if (fxR() > pBudget) return;
+  part(x, y, z, fxr(-.6, .6), fxr(.1, .9), fxr(-.6, .6), fxr(1.3, 2.6), size * .45, size * 1.7, r * 255, g * 255, b * 255, a * 255, 1, 3, -.15, 1.4);
 }
 function puff(x, y, z, nx, ny, nz, r, g, b, n, size) {
-  for (let i = 0; i < n; i++) if (R() <= pBudget) part(x, y, z, nx * rr(.5, 2.2) + rr(-.7, .7), ny * rr(.5, 2.2) + rr(-.2, .9), nz * rr(.5, 2.2) + rr(-.7, .7), rr(.35, .8), size * .4, size * rr(1.2, 2), r * 255, g * 255, b * 255, 150, 1, 3, 0, 2.6);
+  for (let i = 0; i < n; i++) if (fxR() <= pBudget) part(x, y, z, nx * fxr(.5, 2.2) + fxr(-.7, .7), ny * fxr(.5, 2.2) + fxr(-.2, .9), nz * fxr(.5, 2.2) + fxr(-.7, .7), fxr(.35, .8), size * .4, size * fxr(1.2, 2), r * 255, g * 255, b * 255, 150, 1, 3, 0, 2.6);
 }
 function sparks(x, y, z, nx, ny, nz, n) {
-  for (let i = 0; i < n; i++) part(x, y, z, nx * rr(2, 7) + rr(-3, 3), ny * rr(2, 7) + rr(-1, 4), nz * rr(2, 7) + rr(-3, 3), rr(.12, .38), rr(.05, .09), .02, 255, rr(170, 230), 110, 255, 2, 1, 11, .6);
+  for (let i = 0; i < n; i++) part(x, y, z, nx * fxr(2, 7) + fxr(-3, 3), ny * fxr(2, 7) + fxr(-1, 4), nz * fxr(2, 7) + fxr(-3, 3), fxr(.12, .38), fxr(.05, .09), .02, 255, fxr(170, 230), 110, 255, 2, 1, 11, .6);
 }
 // small pale puff when a shot lands on a character
 function hitPuff(x, y, z, dx, dy, dz, n, size) {
-  for (let i = 0; i < n; i++) part(x, y, z, dx * rr(.5, 2.5) + rr(-1, 1), dy * rr(.5, 2.5) + rr(-.3, 1), dz * rr(.5, 2.5) + rr(-1, 1), rr(.2, .42), size * .35, size * rr(1, 1.6), rr(228, 250), 214, 168, 190, i & 1, 0, 2.2, 2.6);
+  for (let i = 0; i < n; i++) part(x, y, z, dx * fxr(.5, 2.5) + fxr(-1, 1), dy * fxr(.5, 2.5) + fxr(-.3, 1), dz * fxr(.5, 2.5) + fxr(-1, 1), fxr(.2, .42), size * .35, size * fxr(1, 1.6), fxr(228, 250), 214, 168, 190, i & 1, 0, 2.2, 2.6);
 }
 // what the lava does to anything that touches it: a spit of fire and a curl of smoke
 function lavaSpit(x, z, n) {
-  for (let i = 0; i < n; i++) part(x + rr(-.3, .3), LAVA_Y + .1, z + rr(-.3, .3), rr(-1.2, 1.2), rr(1.5, 4.5), rr(-1.2, 1.2), rr(.25, .6), rr(.12, .25), .04, 255, rr(120, 200), 40, 255, 2, 1, 7, .5);
-  if (R() <= pBudget) part(x, LAVA_Y + .3, z, rr(-.3, .3), rr(.8, 1.6), rr(-.3, .3), rr(.8, 1.5), .4, 1.3, 46, 40, 38, 150, 1, 3, -.4, 1.2);
+  for (let i = 0; i < n; i++) part(x + fxr(-.3, .3), LAVA_Y + .1, z + fxr(-.3, .3), fxr(-1.2, 1.2), fxr(1.5, 4.5), fxr(-1.2, 1.2), fxr(.25, .6), fxr(.12, .25), .04, 255, fxr(120, 200), 40, 255, 2, 1, 7, .5);
+  if (fxR() <= pBudget) part(x, LAVA_Y + .3, z, fxr(-.3, .3), fxr(.8, 1.6), fxr(-.3, .3), fxr(.8, 1.5), .4, 1.3, 46, 40, 38, 150, 1, 3, -.4, 1.2);
 }
 // embers drifting up off the lava when the camera is low enough to see them
 function embers(dt) {
-  if (cam.y > 30 || R() > dt * 16 * pBudget) return;
-  const a = R() * TAU, d = rr(3, 24);
-  part(cam.x + Math.cos(a) * d, LAVA_Y + rr(.1, .5), cam.z + Math.sin(a) * d, rr(-.4, .4), rr(.8, 2.4), rr(-.4, .4), rr(2, 4.5), rr(.05, .1), .02, 255, rr(120, 190), 50, 255, 2, 1, -.25, .25);
+  if (cam.y > 30 || fxR() > dt * 16 * pBudget) return;
+  const a = fxR() * TAU, d = fxr(3, 24);
+  part(cam.x + Math.cos(a) * d, LAVA_Y + fxr(.1, .5), cam.z + Math.sin(a) * d, fxr(-.4, .4), fxr(.8, 2.4), fxr(-.4, .4), fxr(2, 4.5), fxr(.05, .1), .02, 255, fxr(120, 190), 50, 255, 2, 1, -.25, .25);
 }
 function fireball(x, y, z, r) {
   const n = Math.round(10 * Math.min(1.6, r)) + 4;
-  for (let i = 0; i < n; i++) part(x + rr(-.3, .3) * r, y + rr(-.2, .4) * r, z + rr(-.3, .3) * r, rr(-2.4, 2.4) * r, rr(-.5, 3.4) * r, rr(-2.4, 2.4) * r, rr(.22, .5), r * .5, r * rr(1.2, 1.9), 255, rr(150, 215), rr(40, 90), 255, i & 1, 1, -2, 3.2);
+  for (let i = 0; i < n; i++) part(x + fxr(-.3, .3) * r, y + fxr(-.2, .4) * r, z + fxr(-.3, .3) * r, fxr(-2.4, 2.4) * r, fxr(-.5, 3.4) * r, fxr(-2.4, 2.4) * r, fxr(.22, .5), r * .5, r * fxr(1.2, 1.9), 255, fxr(150, 215), fxr(40, 90), 255, i & 1, 1, -2, 3.2);
   part(x, y, z, 0, 0, 0, .12, r * 1.4, r * 3.2, 255, 240, 200, 255, 0, 1, 0, 0);
-  for (let i = 0; i < n; i++) if (R() <= pBudget) part(x + rr(-.6, .6) * r, y + rr(0, .8) * r, z + rr(-.6, .6) * r, rr(-1.5, 1.5) * r, rr(.6, 3) * r, rr(-1.5, 1.5) * r, rr(1.6, 3.2), r * .7, r * rr(2, 3.2), 38, 36, 34, 205, 1, 3, -.6, 1.3);
+  for (let i = 0; i < n; i++) if (fxR() <= pBudget) part(x + fxr(-.6, .6) * r, y + fxr(0, .8) * r, z + fxr(-.6, .6) * r, fxr(-1.5, 1.5) * r, fxr(.6, 3) * r, fxr(-1.5, 1.5) * r, fxr(1.6, 3.2), r * .7, r * fxr(2, 3.2), 38, 36, 34, 205, 1, 3, -.6, 1.3);
   part(x, y + .1, z, 0, 0, 0, .35, r * .6, r * 4.4, 235, 225, 205, 120, 8, 0, 0, 0);
   sparks(x, y, z, 0, 1, 0, 14);
 }
@@ -3309,85 +3404,17 @@ function beamsStep(dt) {
   }
 }
 
-// ---- debris: tumbling chunks of whatever just got shot, and shell casings ----
-const BMAX = 1024, bP = new Float32Array(BMAX * 3), bV = new Float32Array(BMAX * 3), bAx = new Float32Array(BMAX * 3), bAng = new Float32Array(BMAX), bAV = new Float32Array(BMAX), bSz = new Float32Array(BMAX * 3), bLife = new Float32Array(BMAX), bCol = new Uint8Array(BMAX * 4), bRest = new Uint8Array(BMAX), bMesh = new Uint8Array(BMAX);
-let bHead = 0, bBudget = 1;
-function debris(x, y, z, vx, vy, vz, sx, sy, sz, r, g, b, fl, life, mesh) {
-  const i = bHead; bHead = (bHead + 1) % BMAX; const j = i * 3, c = i * 4;
-  bP[j] = x; bP[j + 1] = y; bP[j + 2] = z; bV[j] = vx; bV[j + 1] = vy; bV[j + 2] = vz;
-  let ax = rr(-1, 1), ay = rr(-1, 1), az = rr(-1, 1); const l = Math.hypot(ax, ay, az) || 1; bAx[j] = ax / l; bAx[j + 1] = ay / l; bAx[j + 2] = az / l;
-  bAng[i] = R() * TAU; bAV[i] = rr(-12, 12); bSz[j] = sx; bSz[j + 1] = sy; bSz[j + 2] = sz; bLife[i] = life; bCol[c] = r; bCol[c + 1] = g; bCol[c + 2] = b; bCol[c + 3] = fl; bRest[i] = 0; bMesh[i] = mesh || 0;
-  return i;
-}
-function debrisVoxel(vx, vy, vz, m, dvx, dvy, dvz, scale) {
-  if (R() > bBudget) return;
-  const mt = m & 31, mm = mt * 3, k = (m & SCORCH) ? .35 : rr(.74, 1.08), s = VS * scale * rr(.45, .95);
-  const x = wxOf(vx) + .125, y = wyOf(vy) + .125, z = wxOf(vz) + .125, cr = PAL[mm] * 255, cg = PAL[mm + 1] * 255, cb = PAL[mm + 2] * 255;
-  // What a thing breaks into depends on what it was: timber splinters, sheet metal and tile come away in flakes, masonry in lumps.
-  const wood = mt === M.WOOD || mt === M.PLANK || mt === M.TRUNK || mt === M.CRATE, sheet = mt === M.METAL || mt === M.ROOF || mt === M.TILE || mt === M.BARREL || (mt >= M.CONT_A && mt <= M.CONT_C) || mt === M.GIRDER, soft = mt === M.LEAF || mt === M.GRASS || mt === M.DIRT || mt === M.SAND;
-  const t = R(); let sx, sy, sz, mesh = 0;
-  if (wood) { sx = s * rr(1.3, 2.1); sy = s * rr(.14, .3); sz = s * rr(.14, .34); }
-  else if (sheet) { sx = s * rr(.9, 1.5); sy = s * rr(.07, .16); sz = s * rr(.5, 1.1); }
-  else if (soft) { sx = s * rr(.5, .9); sy = s * rr(.4, .7); sz = s * rr(.5, .9); mesh = 1; }
-  else if (t < .5) { sx = s * rr(.8, 1.15); sy = s * rr(.5, .9); sz = s * rr(.55, 1); mesh = 1; }   // a lump
-  else if (t < .8) { sx = s * rr(1, 1.4); sy = s * rr(.2, .36); sz = s * rr(.6, 1.05); }             // a slab off the face
-  else { sx = s * rr(1.1, 1.6); sy = s * rr(.2, .34); sz = s * rr(.22, .4); mesh = 1; }              // a spall
-  debris(x, y, z, dvx, dvy, dvz, sx, sy, sz, cr * k, cg * k, cb * k, 0, rr(2.5, 5.5), mesh);
-  // and grit with it: small, quick, soon gone
-  const ng = R() < bBudget * .75 ? (scale > 1.2 ? 3 : 2) : 0;
-  for (let i = 0; i < ng; i++) { const g = s * rr(.16, .34), kk = k * rr(.8, 1.12); debris(x + rr(-.1, .1), y + rr(-.1, .1), z + rr(-.1, .1), dvx * rr(.5, 1.5) + rr(-1.4, 1.4), dvy * rr(.5, 1.4) + rr(0, 1.6), dvz * rr(.5, 1.5) + rr(-1.4, 1.4), g * rr(.8, 1.5), g, g * rr(.7, 1.2), cr * kk, cg * kk, cb * kk, 0, rr(1, 2.2), soft ? 1 : 0); }
-}
-function debrisStep(dt) {
-  const B0 = BT[GW][BOX], B1 = BT[GW][RBOX], B3 = BT[GW][SPH];
-  for (let i = 0; i < BMAX; i++) {
-    let life = bLife[i]; if (life <= 0) continue;
-    life -= dt; bLife[i] = life; if (life <= 0) continue;
-    const j = i * 3; let x = bP[j], y = bP[j + 1], z = bP[j + 2];
-    if (!bRest[i]) {
-      let vx = bV[j], vy = bV[j + 1] - 17 * dt, vz = bV[j + 2];
-      const ox = x, oy = y, oz = z, s = bSz[j + 1] * .5; x += vx * dt; y += vy * dt; z += vz * dt; bAng[i] += bAV[i] * dt;
-      if (solidAt(x, y - s, z)) {
-        if (!solidAt(x, oy - s, z)) {
-          y = oy;
-          vy = -vy * .28; vx *= .62; vz *= .62; bAV[i] *= .55;
-          if (Math.abs(vy) < 1.1 && vx * vx + vz * vz < .5) { bRest[i] = 1; vy = 0; }
-        } else if (!solidAt(ox, y - s, z)) { x = ox; vx = -vx * .35; }
-        else if (!solidAt(x, y - s, oz)) { z = oz; vz = -vz * .35; }
-        else { x = ox; y = oy; z = oz; vx *= -.3; vy *= -.3; vz *= -.3; if (solidAt(x, y - s, z)) bRest[i] = 1; }
-      }
-      bV[j] = vx; bV[j + 1] = vy; bV[j + 2] = vz; bP[j] = x; bP[j + 1] = y; bP[j + 2] = z;
-    }
-    const sh = life < .5 ? life * 2 : 1, B = bMesh[i] === 3 ? B3 : bMesh[i] === 1 ? B1 : B0;
-    if (B.n >= B.cap) continue;
-    // rotation from axis-angle
-    const ax = bAx[j], ay = bAx[j + 1], az = bAx[j + 2], cA = Math.cos(bAng[i]), sA = Math.sin(bAng[i]), t = 1 - cA;
-    const sx = bSz[j] * sh, sy = bSz[j + 1] * sh, sz = bSz[j + 2] * sh, f = B.f, o = B.n * 13; B.n++;
-    f[o] = (t * ax * ax + cA) * sx; f[o + 1] = (t * ax * ay - sA * az) * sy; f[o + 2] = (t * ax * az + sA * ay) * sz; f[o + 3] = x;
-    f[o + 4] = (t * ax * ay + sA * az) * sx; f[o + 5] = (t * ay * ay + cA) * sy; f[o + 6] = (t * ay * az - sA * ax) * sz; f[o + 7] = y;
-    f[o + 8] = (t * ax * az - sA * ay) * sx; f[o + 9] = (t * ay * az + sA * ax) * sy; f[o + 10] = (t * az * az + cA) * sz; f[o + 11] = z;
-    const c = i * 4, u = B.u8, q = o * 4 + 48; u[q] = bCol[c]; u[q + 1] = bCol[c + 1]; u[q + 2] = bCol[c + 2]; u[q + 3] = bCol[c + 3];
-  }
-}
-function debrisWake(x0, y0, z0, x1, y1, z1) {
-  for (let i = 0; i < BMAX; i++) if (bRest[i] && bLife[i] > 0) { const j = i * 3; if (bP[j] >= x0 && bP[j] <= x1 && bP[j + 1] >= y0 && bP[j + 1] <= y1 && bP[j + 2] >= z0 && bP[j + 2] <= z1) bRest[i] = 0; }
-}
-function debrisImpulse(x, y, z, rad, pow) {
-  for (let i = 0; i < BMAX; i++) if (bLife[i] > 0) {
-    const j = i * 3, dx = bP[j] - x, dy = bP[j + 1] - y + .3, dz = bP[j + 2] - z, d = Math.hypot(dx, dy, dz);
-    if (d < rad) { const k = pow * (1 - d / rad) / (d + .3); bV[j] += dx * k; bV[j + 1] += dy * k + pow * .25; bV[j + 2] += dz * k; bRest[i] = 0; }
-  }
-}
 // what a carve leaves behind: flying chunks and a puff in the material's colour
 function carveFx(nx, ny, nz, maxChunks, pow) {
   const n = Math.min(carvedN, maxChunks);
   for (let i = 0; i < n; i++) {
-    const k = ((R() * carvedN) | 0) * 4;
-    debrisVoxel(CARVED[k], CARVED[k + 1], CARVED[k + 2], CARVED[k + 3], nx * rr(1, 3.5) * pow + rr(-1.6, 1.6) * pow, ny * rr(1, 3.5) * pow + rr(.5, 3) * pow, nz * rr(1, 3.5) * pow + rr(-1.6, 1.6) * pow, 1);
+    const k = ((fxR() * carvedN) | 0) * 4;
+    debrisVoxel(CARVED[k], CARVED[k + 1], CARVED[k + 2], CARVED[k + 3], nx * fxr(1, 3.5) * pow + fxr(-1.6, 1.6) * pow, ny * fxr(1, 3.5) * pow + fxr(.5, 3) * pow, nz * fxr(1, 3.5) * pow + fxr(-1.6, 1.6) * pow, 1);
   }
   // the dust of whatever it was, hanging where the hole is
-  if (carvedTotal > 5 && carvedN > 0 && R() <= pBudget) {
+  if (carvedTotal > 5 && carvedN > 0 && fxR() <= pBudget) {
     const nd = Math.min(5, 1 + (carvedTotal >> 4));
-    for (let i = 0; i < nd; i++) { const k = ((R() * carvedN) | 0) * 4, c = (CARVED[k + 3] & 31) * 3; dust(wxOf(CARVED[k]) + .125, wyOf(CARVED[k + 1]) + .125, wxOf(CARVED[k + 2]) + .125, rr(.7, 1.5) + Math.min(1.6, carvedTotal * .004), PAL[c] * .7 + .2, PAL[c + 1] * .7 + .2, PAL[c + 2] * .7 + .19, .42); }
+    for (let i = 0; i < nd; i++) { const k = ((fxR() * carvedN) | 0) * 4, c = (CARVED[k + 3] & 31) * 3; dust(wxOf(CARVED[k]) + .125, wyOf(CARVED[k + 1]) + .125, wxOf(CARVED[k + 2]) + .125, fxr(.7, 1.5) + Math.min(1.6, carvedTotal * .004), PAL[c] * .7 + .2, PAL[c + 1] * .7 + .2, PAL[c + 2] * .7 + .19, .42); }
   }
 }
 
@@ -3407,7 +3434,7 @@ function audioInit() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     AMaster = AC.createGain(); AMaster.gain.value = .6; DDAudio.mix(AC, AMaster);
-    ANoise = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = ANoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
+    ANoise = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = ANoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = fxR() * 2 - 1;
     if (AC.state === 'suspended') AC.resume().catch(() => { });
   } catch (e) { AC = null; }
 }
@@ -3418,7 +3445,7 @@ function sNoise(v, f0, f1, dur, q, delay, type) {
     s.buffer = ANoise; s.loop = true; f.type = type || 'lowpass'; f.Q.value = q || .7;
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
     g.gain.setValueAtTime(Math.min(v, 1), t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-    s.connect(f); f.connect(g); g.connect(AMaster); s.start(t, R() * .5); s.stop(t + dur + .03); s.onended = () => { voices--; };
+    s.connect(f); f.connect(g); g.connect(AMaster); s.start(t, fxR() * .5); s.stop(t + dur + .03); s.onended = () => { voices--; };
   } catch (e) { voices = Math.max(0, voices - 1); }
 }
 function sTone(v, f0, f1, dur, type, delay) {
@@ -3439,7 +3466,7 @@ function sfx(n, v) {
     case 'dirt': sNoise(.2 * v, 1500, 300, .09); break;
     case 'stone': sNoise(.22 * v, 3500, 900, .07); break;
     case 'wood': sNoise(.22 * v, 1700, 460, .08); sTone(.07 * v, 334, 176, .045, 'triangle'); break;
-    case 'metal': sTone(.09 * v, rr(900, 1300), rr(630, 930), .09, 'sine'); sNoise(.105 * v, 3100, 920, .055); break;
+    case 'metal': sTone(.09 * v, fxr(900, 1300), fxr(630, 930), .09, 'sine'); sNoise(.105 * v, 3100, 920, .055); break;
     case 'flesh': sNoise(.26 * v, 900, 160, .1); break;
     case 'hit': sNoise(.175 * v, 1800, 410, .053); sTone(.083 * v, 385, 220, .04, 'triangle'); break;
     case 'head': sNoise(.24 * v, 2200, 490, .064); sTone(.135 * v, 865, 625, .073, 'sine'); sTone(.072 * v, 1130, 880, .065, 'sine', .03); break;
@@ -3455,7 +3482,7 @@ function sfx(n, v) {
     case 'slide': sNoise(.2 * v, 1400, 400, .5); break;
     case 'roll': sNoise(.16 * v, 900, 250, .3); break;
     case 'hurt': sNoise(.29 * v, 720, 125, .17); sTone(.16 * v, 145, 80, .14, 'triangle'); break;
-    case 'groan': sTone(.22 * v, rr(85, 120), rr(55, 75), rr(.5, .9), 'sawtooth'); sNoise(.08 * v, 500, 200, .6); break;
+    case 'groan': sTone(.22 * v, fxr(85, 120), fxr(55, 75), fxr(.5, .9), 'sawtooth'); sNoise(.08 * v, 500, 200, .6); break;
     case 'bite': sNoise(.3 * v, 1200, 200, .12); sTone(.2 * v, 140, 70, .12, 'sawtooth'); break;
     case 'line': sNoise(.34 * v, 900, 5200, .09); sTone(.3 * v, 150, 60, .09, 'square'); sNoise(.12 * v, 5200, 2600, .3, 2, .05); break;
     case 'unline': sNoise(.16 * v, 3200, 900, .12); sTone(.1 * v, 520, 300, .06, 'square'); break;
@@ -3473,6 +3500,12 @@ function sfx(n, v) {
     case 'warn': sTone(.2 * v, 440, 440, .16, 'square'); sTone(.2 * v, 440, 440, .16, 'square', .24); break;
     case 'win': sTone(.25 * v, 523, 523, .14, 'triangle'); sTone(.25 * v, 784, 784, .14, 'triangle', .13); sTone(.3 * v, 1047, 1047, .4, 'triangle', .26); break;
     case 'lose': sTone(.3 * v, 220, 110, .7, 'sawtooth'); break;
+    // Landing sounds share the existing effects volume and voice limit.
+    case 'clack': sNoise(.145 * v, 2300, 700, .045, 1.2); sTone(.075 * v, 210 + fxR() * 90, 110, .04, 'triangle'); break;
+    case 'clank2': sNoise(.095 * v, 3900, 1500, .05, 2, 0, 'bandpass'); sTone(.065 * v, 900 + fxR() * 420, 600, .09, 'triangle'); break;
+    case 'pat': sNoise(.14 * v, 700, 200, .06); break;
+    case 'tink': sTone(.082 * v, 2650 + fxR() * 800, 2190, .056, 'sine'); sTone(.036 * v, 4700 + fxR() * 450, 4210, .036, 'sine', .01); break;
+    case 'splash': sNoise(.21 * v, 1500, 240, .45); sNoise(.105 * v, 4350, 1200, .3, 2, .04, 'bandpass'); break;
     case 'whiz': sNoise(.116 * v, 2800, 975, .098, 1.4, 0, 'bandpass'); break;
   }
 }
@@ -3778,6 +3811,184 @@ function drawMedinStands(c,w,h,phase=0,energy=0,seed=17){
   c.restore();
 }
 
+// ===== debris: tumbling chunks of whatever just got shot, and shell casings =====
+// Only for show. A chunk never changes the world, hurts anyone, or uses the game's own random numbers (it draws from fxR), so
+// two machines may disagree about where the rubble lies and about nothing else.
+// Each chunk is a small rigid box: it has a turn of its own (a quaternion and a spin), it bounces by what it is made of, slides
+// or rolls, lies down on its broadest face and then goes to sleep where it is (asleep it costs nothing but being drawn). The
+// world is the only thing it collides with. Editing the world under it, a blast, or your boots wake it again.
+const BMAX = 1024, bP = new Float32Array(BMAX * 3), bV = new Float32Array(BMAX * 3), bQ = new Float32Array(BMAX * 4), bW = new Float32Array(BMAX * 3), bSz = new Float32Array(BMAX * 3),
+  bLife = new Float32Array(BMAX), bGt = new Float32Array(BMAX), bCol = new Uint8Array(BMAX * 4), bRest = new Uint8Array(BMAX), bMesh = new Uint8Array(BMAX), bKind = new Uint8Array(BMAX), bHit = new Uint8Array(BMAX);
+let bHead = 0, bBudget = 1, bClack = 0, bAwake = 0;
+// what a chunk is made of. 0 masonry, 1 timber, 2 sheet metal, 3 earth and leaves, 4 a spent case
+const BK_E = [.34, .3, .44, .05, .5], BK_FT = [.72, .62, .78, .35, .8], BK_MU = [13, 11, 8, 24, 7];   // bounce; speed kept along the ground at a bounce; sliding friction, m/s^2
+const PHX = { landed: 0, slept: 0, kicked: 0, lava: 0, awake: 0 };   // counters, for the tests
+function debris(x, y, z, vx, vy, vz, sx, sy, sz, r, g, b, fl, life, mesh, kind) {
+  const i = bHead; bHead = (bHead + 1) % BMAX; const j = i * 3, c = i * 4;
+  bP[j] = x; bP[j + 1] = y; bP[j + 2] = z; bV[j] = vx; bV[j + 1] = vy; bV[j + 2] = vz;
+  let ax = fxr(-1, 1), ay = fxr(-1, 1), az = fxr(-1, 1); const l = Math.hypot(ax, ay, az) || 1, a = fxR() * PI, s = Math.sin(a) / l, w = fxr(4, 13);
+  bQ[c] = Math.cos(a); bQ[c + 1] = ax * s; bQ[c + 2] = ay * s; bQ[c + 3] = az * s;
+  ax = fxr(-1, 1); ay = fxr(-1, 1); az = fxr(-1, 1); const l2 = Math.hypot(ax, ay, az) || 1; bW[j] = ax / l2 * w; bW[j + 1] = ay / l2 * w; bW[j + 2] = az / l2 * w;
+  bSz[j] = sx; bSz[j + 1] = sy; bSz[j + 2] = sz; bLife[i] = life; bCol[c] = r; bCol[c + 1] = g; bCol[c + 2] = b; bCol[c + 3] = fl; bRest[i] = 0; bMesh[i] = mesh || 0; bGt[i] = 0; bHit[i] = 0;
+  bKind[i] = kind === undefined ? (fl === 4 ? 4 : 0) : kind;
+  return i;
+}
+function debrisVoxel(vx, vy, vz, m, dvx, dvy, dvz, scale) {
+  if (fxR() > bBudget) return;
+  const mt = m & 31, mm = mt * 3, k = (m & SCORCH) ? .35 : fxr(.74, 1.08), s = VS * scale * fxr(.45, .95) * (fxR() < .1 ? fxr(1.4, 1.9) : 1);   // now and then a big piece
+  const x = wxOf(vx) + .125, y = wyOf(vy) + .125, z = wxOf(vz) + .125, cr = PAL[mm] * 255, cg = PAL[mm + 1] * 255, cb = PAL[mm + 2] * 255;
+  // What a thing breaks into depends on what it was: timber splinters, sheet metal and tile come away in flakes, masonry in lumps.
+  const wood = mt === M.WOOD || mt === M.PLANK || mt === M.TRUNK || mt === M.CRATE, sheet = mt === M.METAL || mt === M.ROOF || mt === M.TILE || mt === M.BARREL || (mt >= M.CONT_A && mt <= M.CONT_C) || mt === M.GIRDER, soft = mt === M.LEAF || mt === M.GRASS || mt === M.DIRT || mt === M.SAND;
+  const t = fxR(), kind = wood ? 1 : sheet ? (mt === M.TILE ? 0 : 2) : soft ? 3 : 0, keep = lerp(.75, 1.5, bBudget);   // on a fast device the rubble lies about for longer
+  let sx, sy, sz, mesh = 0;
+  if (wood) { sx = s * fxr(1.3, 2.1); sy = s * fxr(.14, .3); sz = s * fxr(.14, .34); }
+  else if (sheet) { sx = s * fxr(.9, 1.5); sy = s * fxr(.07, .16); sz = s * fxr(.5, 1.1); }
+  else if (soft) { sx = s * fxr(.5, .9); sy = s * fxr(.4, .7); sz = s * fxr(.5, .9); mesh = 1; }
+  else if (t < .5) { sx = s * fxr(.8, 1.15); sy = s * fxr(.5, .9); sz = s * fxr(.55, 1); mesh = 1; }   // a lump
+  else if (t < .8) { sx = s * fxr(1, 1.4); sy = s * fxr(.2, .36); sz = s * fxr(.6, 1.05); }             // a slab off the face
+  else { sx = s * fxr(1.1, 1.6); sy = s * fxr(.2, .34); sz = s * fxr(.22, .4); mesh = 1; }              // a spall
+  debris(x, y, z, dvx, dvy, dvz, sx, sy, sz, cr * k, cg * k, cb * k, 0, fxr(3.2, 6.5) * keep, mesh, kind);
+  // and grit with it: small, quick, soon gone
+  const ng = fxR() < bBudget * .75 ? (scale > 1.2 ? 3 : 2) : 0;
+  for (let i = 0; i < ng; i++) { const g = s * fxr(.16, .34), kk = k * fxr(.8, 1.12); debris(x + fxr(-.1, .1), y + fxr(-.1, .1), z + fxr(-.1, .1), dvx * fxr(.5, 1.5) + fxr(-1.4, 1.4), dvy * fxr(.5, 1.4) + fxr(0, 1.6), dvz * fxr(.5, 1.5) + fxr(-1.4, 1.4), g * fxr(.8, 1.5), g, g * fxr(.7, 1.2), cr * kk, cg * kk, cb * kk, 0, fxr(1, 2.2), soft ? 1 : 0, kind); }
+}
+// turn chunk i by `ang` about the unit axis (ax, ay, az), in the world's frame
+function bTurn(i, ax, ay, az, ang) {
+  const c = i * 4, h = ang * .5, s = Math.sin(h), dw = Math.cos(h), dx = ax * s, dy = ay * s, dz = az * s, w = bQ[c], x = bQ[c + 1], y = bQ[c + 2], z = bQ[c + 3];
+  bQ[c] = dw * w - dx * x - dy * y - dz * z; bQ[c + 1] = dw * x + dx * w + dy * z - dz * y; bQ[c + 2] = dw * y - dx * z + dy * w + dz * x; bQ[c + 3] = dw * z + dx * y - dy * x + dz * w;
+}
+// Lay chunk i down by the fraction f of the way: the face it is nearest to lying on (broad faces first) is turned to the ground.
+// Returns how far off flat it was, in radians.
+function bFlatten(i, f) {
+  const c = i * 4, j = i * 3, w = bQ[c], x = bQ[c + 1], y = bQ[c + 2], z = bQ[c + 3];
+  const y0 = 2 * (x * y + w * z), y1 = 1 - 2 * (x * x + z * z), y2 = 2 * (y * z - w * x);   // how far each of its own axes points up
+  const s0 = Math.abs(y0) / (bSz[j] * bSz[j]), s1 = Math.abs(y1) / (bSz[j + 1] * bSz[j + 1]), s2 = Math.abs(y2) / (bSz[j + 2] * bSz[j + 2]);   // a thin thing does not stay standing on its edge
+  let cx, cy, cz;
+  if (s0 >= s1 && s0 >= s2) { cx = 1 - 2 * (y * y + z * z); cy = y0; cz = 2 * (x * z - w * y); }
+  else if (s1 >= s2) { cx = 2 * (x * y - w * z); cy = y1; cz = 2 * (y * z + w * x); }
+  else { cx = 2 * (x * z + w * y); cy = y2; cz = 1 - 2 * (x * x + y * y); }
+  const sg = cy < 0 ? -1 : 1, ax = -cz * sg, az = cx * sg, l = Math.hypot(ax, az), ang = Math.atan2(l, cy * sg);
+  if (l > 1e-5 && f > 0) bTurn(i, ax / l, 0, az / l, ang * f);
+  return ang;
+}
+// how much of chunk i is below its middle, the way it is turned just now
+function bHalf(i) { const c = i * 4, j = i * 3, w = bQ[c], x = bQ[c + 1], y = bQ[c + 2], z = bQ[c + 3]; return .5 * (Math.abs(2 * (x * y + w * z)) * bSz[j] + Math.abs(1 - 2 * (x * x + z * z)) * bSz[j + 1] + Math.abs(2 * (y * z - w * x)) * bSz[j + 2]); }
+function debrisSim(dt) {
+  if (dt <= 0) return; if (dt > .05) dt = .05;
+  bClack -= dt; bAwake = 0;
+  let dustN = 0, spitN = 0;
+  // your boots: running through rubble scatters it
+  const kick = mode === 'play' && P.alive && P.onG && P.vx * P.vx + P.vz * P.vz > 9, kx = P.x, ky = P.y, kz = P.z, kvx = P.vx, kvz = P.vz;
+  for (let i = 0; i < BMAX; i++) {
+    let life = bLife[i]; if (life <= 0) continue;
+    life -= dt; bLife[i] = life; if (life <= 0) continue;
+    const j = i * 3, c = i * 4;
+    if (bRest[i]) {
+      if (!kick) continue;
+      const dx = bP[j] - kx, dz = bP[j + 2] - kz, dy = bP[j + 1] - ky; if (dy < -.15 || dy > .5 || dx * dx + dz * dz > .2) continue;
+      const d = Math.hypot(dx, dz) || 1; bV[j] = kvx * fxr(.5, .95) + dx / d * 1.4; bV[j + 1] = fxr(1, 2.6); bV[j + 2] = kvz * fxr(.5, .95) + dz / d * 1.4;
+      bW[j] = fxr(-9, 9); bW[j + 1] = fxr(-6, 6); bW[j + 2] = fxr(-9, 9); bRest[i] = 0; bGt[i] = 0; PHX.kicked++;
+    }
+    bAwake++;
+    const kind = bKind[i], sx = bSz[j], sy = bSz[j + 1], sz = bSz[j + 2], round = bMesh[i] === 1 && kind !== 3 && sy > sx * .6 && sy > sz * .6;
+    const rl = Math.min(.5 * Math.min(sx, sz), .16);   // how far out to the side it is felt against a wall
+    let x = bP[j], y = bP[j + 1], z = bP[j + 2], vx = bV[j], vy = bV[j + 1], vz = bV[j + 2], wx = bW[j], wy = bW[j + 1], wz = bW[j + 2];
+    const sp = Math.hypot(vx, vy, vz), n = sp * dt > .2 ? Math.min(8, Math.ceil(sp * dt / .2)) : 1, h = dt / n;
+    for (let s = 0; s < n; s++) {
+      vy -= 17 * h;
+      // its turn
+      const ws = Math.hypot(wx, wy, wz); if (ws > .01) bTurn(i, wx / ws, wy / ws, wz / ws, ws * h);
+      const qw = bQ[c], qx = bQ[c + 1], qy = bQ[c + 2], qz = bQ[c + 3], ql = Math.hypot(qw, qx, qy, qz) || 1;
+      if (Math.abs(ql - 1) > 1e-4) { bQ[c] = qw / ql; bQ[c + 1] = qx / ql; bQ[c + 2] = qy / ql; bQ[c + 3] = qz / ql; }
+      // how much of it is below its middle, the way it is turned just now
+      const hh = .5 * (Math.abs(2 * (qx * qy + qw * qz)) * sx + Math.abs(1 - 2 * (qx * qx + qz * qz)) * sy + Math.abs(2 * (qy * qz - qw * qx)) * sz);
+      let nx = x + vx * h, ny = y + vy * h, nz = z + vz * h, ground = false;
+      // walls: felt a little way out to the side it is going
+      if (vx !== 0) { const o = vx > 0 ? rl : -rl; if (solidAt(nx + o, y, z) && !solidAt(x + o, y, z)) { nx = x; vx = -vx * .34; wy += fxr(-4, 4); vz *= .85; } }
+      if (vz !== 0) { const o = vz > 0 ? rl : -rl; if (solidAt(nx, y, nz + o) && !solidAt(nx, y, z + o)) { nz = z; vz = -vz * .34; wy += fxr(-4, 4); vx *= .85; } }
+      if (vy > 0 && solidAt(nx, ny + hh, nz) && !solidAt(nx, y + hh, nz)) { ny = y; vy = -vy * .2; }   // a ceiling
+      if (vy <= 0 && solidAt(nx, ny - hh, nz)) {
+        const top = wyOf(vyOf(ny - hh) + 1);
+        if (top - (y - hh) < .3 && !solidAt(nx, top + .02, nz)) {
+          // the ground
+          const vi = -vy; ny = top + hh;
+          if (vi > 1.3) {
+            const e = BK_E[kind] * fxr(.8, 1.12); vy = vi * e; if (vy < .5) vy = 0;
+            const ft = BK_FT[kind]; vx *= ft; vz *= ft;
+            // it comes off the ground turning the way it is going, with a knock of its own
+            const r = Math.max(hh, .04), k = round ? .6 : .3; wx = wx * .4 + vz / r * k + fxr(-1, 1) * vi * .5; wz = wz * .4 - vx / r * k + fxr(-1, 1) * vi * .5; wy = wy * .5 + fxr(-1, 1) * vi * .3;
+            const wl = Math.hypot(wx, wy, wz); if (wl > 26) { wx *= 26 / wl; wy *= 26 / wl; wz *= 26 / wl; }
+            if (!round) bFlatten(i, .3);
+            if (!bHit[i]) {
+              bHit[i] = 1; PHX.landed++;
+              const big = sx * sz;
+              if (vi > 4.5 && big > .012 && dustN < 3 && kind !== 2 && kind !== 4) { dustN++; dust(nx, top + .06, nz, clamp(Math.sqrt(big) * 3.2, .3, .9), bCol[c] / 255 * .6 + .3, bCol[c + 1] / 255 * .6 + .28, bCol[c + 2] / 255 * .6 + .25, .3); }
+              // Reserve the shared clatter cooldown for nearby impacts. A whole collapsed floor can land at once.
+              if (bClack <= 0 && vi > 3 && (big > .006 || kind === 4) &&
+                  Math.hypot(nx - cam.x, top - cam.y, nz - cam.z) < (kind === 4 ? 9 : 23)) {
+                bClack = .13;
+                sfxAt(kind === 4 ? 'tink' : kind === 2 ? 'clank2' : kind === 3 ? 'pat' : 'clack', nx, top, nz, clamp(vi * .09, .2, .8) * (kind === 4 ? .5 : clamp(Math.sqrt(big) * 5, .4, 1)));
+              }
+            }
+          } else vy = 0;
+          ground = vy === 0;
+        } else if (solidAt(nx, ny, nz)) {
+          // run into the side of something lower down: back off, or if it is stuck inside, let it lie
+          if (!solidAt(x, y, z)) { nx = x; nz = z; ny = y; vx *= -.3; vz *= -.3; vy *= -.2; }
+          else if (!solidAt(x, y + .26, z)) { nx = x; nz = z; ny = y + .26; vx = vz = 0; vy = 0; }
+          else { nx = x; ny = y; nz = z; vx = vy = vz = 0; wx = wy = wz = 0; bRest[i] = 1; if (life > .6) bLife[i] = life = .6; }
+        }
+      } else if (vy <= 0 && Math.abs(vy) < .4 && solidAt(nx, ny - hh - .03, nz)) ground = true;
+      x = nx; y = ny; z = nz;
+      if (bRest[i]) break;
+      if (ground) {
+        // along the ground: lumps roll, everything else slides and lies down
+        const vt = Math.hypot(vx, vz), dec = BK_MU[kind] * (round ? .4 : 1) * h;
+        if (vt <= dec) { vx = vz = 0; } else { const q = (vt - dec) / vt; vx *= q; vz *= q; }
+        let off = 0;
+        if (round && vt > .7) { const r = Math.max(hh, .04), a = 1 - Math.exp(-18 * h); wx += (vz / r - wx) * a; wz += (-vx / r - wz) * a; wy *= Math.exp(-6 * h); }
+        else { const a = Math.exp(-14 * h); wx *= a; wz *= a; wy *= Math.exp(-(vt > .5 ? 3 : 12) * h); off = bFlatten(i, 1 - Math.exp(-16 * h)); }
+        if (vt < .3 && off < .12) {
+          bGt[i] += h;
+          if (bGt[i] > .14) { bFlatten(i, 1); y -= hh - bHalf(i); vx = vy = vz = 0; wx = wy = wz = 0; bRest[i] = 1; PHX.slept++; break; }   // laid right down, and let down onto the ground with it
+        } else bGt[i] = 0;
+      } else bGt[i] = 0;
+      if (y - hh < LAVA_Y - .02) { if (spitN < 2 && sx * sz > .004) { spitN++; lavaSpit(x, z, 2); } PHX.lava++; bLife[i] = 0; break; }   // the lava keeps it
+    }
+    bV[j] = vx; bV[j + 1] = vy; bV[j + 2] = vz; bP[j] = x; bP[j + 1] = y; bP[j + 2] = z; bW[j] = wx; bW[j + 1] = wy; bW[j + 2] = wz;
+  }
+  PHX.awake = bAwake;
+}
+function debrisDraw() {
+  const B0 = BT[GW][BOX], B1 = BT[GW][RBOX], B3 = BT[GW][SPH];
+  for (let i = 0; i < BMAX; i++) {
+    const life = bLife[i]; if (life <= 0) continue;
+    const sh = life < .5 ? life * 2 : 1, B = bKind[i] === 4 ? BT[GW][CYL] : bMesh[i] === 3 ? B3 : bMesh[i] === 1 ? B1 : B0;
+    if (B.n >= B.cap) continue;
+    const j = i * 3, c = i * 4, w = bQ[c], x = bQ[c + 1], y = bQ[c + 2], z = bQ[c + 3];
+    const sx = bSz[j] * sh, sy = bSz[j + 1] * sh, sz = bSz[j + 2] * sh, f = B.f, o = B.n * 13; B.n++;
+    f[o] = (1 - 2 * (y * y + z * z)) * sx; f[o + 1] = 2 * (x * y - w * z) * sy; f[o + 2] = 2 * (x * z + w * y) * sz; f[o + 3] = bP[j];
+    f[o + 4] = 2 * (x * y + w * z) * sx; f[o + 5] = (1 - 2 * (x * x + z * z)) * sy; f[o + 6] = 2 * (y * z - w * x) * sz; f[o + 7] = bP[j + 1];
+    f[o + 8] = 2 * (x * z - w * y) * sx; f[o + 9] = 2 * (y * z + w * x) * sy; f[o + 10] = (1 - 2 * (x * x + y * y)) * sz; f[o + 11] = bP[j + 2];
+    const u = B.u8, q = o * 4 + 48; u[q] = bCol[c]; u[q + 1] = bCol[c + 1]; u[q + 2] = bCol[c + 2]; u[q + 3] = bCol[c + 3];
+  }
+}
+function debrisStep(dt) { debrisSim(dt); debrisDraw(); }
+function debrisWake(x0, y0, z0, x1, y1, z1) {
+  for (let i = 0; i < BMAX; i++) if (bRest[i] && bLife[i] > 0) { const j = i * 3; if (bP[j] >= x0 && bP[j] <= x1 && bP[j + 1] >= y0 && bP[j + 1] <= y1 && bP[j + 2] >= z0 && bP[j + 2] <= z1) { bRest[i] = 0; bGt[i] = 0; } }
+}
+// a blast: everything loose within reach is thrown outwards and set spinning; small things go further than big ones
+function debrisImpulse(x, y, z, rad, pow) {
+  for (let i = 0; i < BMAX; i++) if (bLife[i] > 0) {
+    const j = i * 3, dx = bP[j] - x, dy = bP[j + 1] - y + .3, dz = bP[j + 2] - z, d = Math.hypot(dx, dy, dz);
+    if (d < rad) {
+      const k = pow * (1 - d / rad) / (d + .3) * clamp(.5 + .07 / (bSz[j] + bSz[j + 2]), .7, 1.5), sp = pow * (1 - d / rad);
+      bV[j] += dx * k; bV[j + 1] += dy * k + pow * .25; bV[j + 2] += dz * k; bW[j] += fxr(-1, 1) * sp * 1.6; bW[j + 1] += fxr(-1, 1) * sp; bW[j + 2] += fxr(-1, 1) * sp * 1.6; bRest[i] = 0; bGt[i] = 0;
+      const v = Math.hypot(bV[j], bV[j + 1], bV[j + 2]); if (v > 34) { const q = 34 / v; bV[j] *= q; bV[j + 1] *= q; bV[j + 2] *= q; }   // never so fast that it could skip through a wall
+    }
+  }
+}
+
 // Diegetic sound for the tower and the Foundry. No network samples. Short
 // rendered buffers are shared between actors and panned for the local player.
 const DDFoley = (() => {
@@ -3995,7 +4206,7 @@ const DDFoley = (() => {
     try{
       source=AC.createBufferSource();source.buffer=take(key);
       const t=now+clamp(d/343,0,.125);
-      source.playbackRate.value=.939+.12*Math.random();
+      source.playbackRate.value=.939+.12*fxR();
       level=AC.createGain();level.gain.value=amt;
       let node=source;
       if(d>4&&AC.createBiquadFilter){
@@ -4034,8 +4245,8 @@ const DDFoley = (() => {
     }
     if(now>=nextAir){
       const pit=tier===4;
-      play(pit?'furnace':'draft',pit?.95:.65+.13*depth,0,Math.random()*.96-.48);
-      nextAir=now+(pit?2.35:3.64)+Math.random()*.67;
+      play(pit?'furnace':'draft',pit?.95:.65+.13*depth,0,fxR()*.96-.48);
+      nextAir=now+(pit?2.35:3.64)+fxR()*.67;
     }
     if(w){
       // Foundry reports accumulated foot phase. A nonzero phase can be idle.
@@ -4064,13 +4275,13 @@ const DDFoley = (() => {
     tracker=danger;stride=danger.step;
     if(dist<8.4&&dist>1.28&&now>nextStep&&moving){
       play(hot?'emberStep':'scrape',.95,dist,side);
-      nextStep=now+(hot ? .25 : (danger.spd||danger.hunt?.speed)>3.2 ? .34 : .47)+Math.random()*.05;
+      nextStep=now+(hot ? .25 : (danger.spd||danger.hunt?.speed)>3.2 ? .34 : .47)+fxR()*.05;
     }
     // Tower calls already have a positional groan on acquisition. Foundry
     // replicates movement and attacks, so derive its call locally instead.
     if(w&&now>=nextBreath&&dist<10.5){
       play(hot?'magmaGroan':'groan',.81,dist,side);
-      nextBreath=now+4+Math.random()*3;
+      nextBreath=now+4+fxR()*3;
     }
   }
   function field(){
@@ -4296,17 +4507,17 @@ const DDAudio = window.DDAudio = (() => {
     if(gain<.045)return true;
     let source;
     try{
-      const prev=last.get(name),index=prev===undefined?0:(prev+1+(Math.random()<.5?1:0))%3;
+      const prev=last.get(name),index=prev===undefined?0:(prev+1+(fxR()<.5?1:0))%3;
       const buffer=take(name,index);
       last.set(name,index);
       source=AC.createBufferSource();source.buffer=buffer;
-      source.playbackRate.value=.958+Math.random()*.078;
+      source.playbackRate.value=.958+fxR()*.078;
       const level=AC.createGain();
       // Leave the first shot intact. Tuck repeated fire under it gradually
       // so a sustained burst leaves room for warnings and nearby movement.
       if(own)chain=now-lastLocal<.15?Math.min(chain+1,7):0;
       const burst=own?1-.23*(1-Math.exp(-chain*.64)):boom&&now-lastBoom<.18?.67:remote&&!boom?.76:1;
-      level.gain.value=gain*burst*(.93+Math.random()*.07);
+      level.gain.value=gain*burst*(.93+fxR()*.07);
       let node=source;
       if(d>4||own&&chain>1){
         const air=AC.createBiquadFilter();air.type='lowpass';
@@ -4769,7 +4980,8 @@ const actors = [];
 function mkActor(kind) {
   return {
     id: actorSeq++, kind, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hw: .3, h: 1.8, onG: false, stepOff: 0, hitWall: false, landV: 0,
-    yaw: 0, pitch: 0, cr: 0, pr: 0, sl: 0, gait: R(), spd: 0, lean: 0, flinch: 0, atk: 0,
+    // Local foot phase also affects the first-person camera and throw origin.
+    yaw: 0, pitch: 0, cr: 0, pr: 0, sl: 0, gait: kind===K_PLY ? 0 : fxR(), spd: 0, lean: 0, flinch: 0, atk: 0,
     hp: 100, maxHp: 100, alive: true, dn: 0, dnT: 0, dnx: 0, dnz: 1, air: false, spin: 0, gone: false,
     limp: false, aimBad: false, legDmg: 0, armDmg: 0, lostParts: 0,
     // hanging on the hook cable: how far into the pose, forward and sideways tilt of the body, thigh and knee angles, how far apart the legs are
@@ -4786,10 +4998,11 @@ const SKINS = [[236, 188, 150], [206, 152, 110], [156, 106, 72], [108, 74, 54]];
 // The player is the champion: bone linen, brass plate, a turquoise crest. The raiders are whoever the arena sent out against
 // them: sun-bleached wrappings, rusted plate, blackened steel, and a slash of war paint. (The player's colours are really set by
 // the outfit worn, in 55_look.js; these are the same as the standard one.)
+const palettePick = choices => choices[(fxR()*choices.length)|0];
 function palSoldier(player) {
-  const s = pick(SKINS);
+  const s = palettePick(SKINS);
   if (player) return new Uint8Array([222, 208, 176, 172, 124, 50, s[0], s[1], s[2], 70, 48, 34, 86, 60, 40, 182, 134, 56, 66, 48, 38, 124, 104, 76, 36, 28, 24, 30, 34, 40, 30, 26, 22, 60, 196, 184]);
-  const cl = pick([[170, 148, 114], [150, 122, 90], [126, 114, 98], [178, 152, 102]]), pl = pick([[132, 68, 38], [114, 74, 50], [98, 60, 42], [140, 84, 40]]), tr = pick([[90, 64, 42], [74, 58, 46], [98, 76, 52]]), wp = pick([[214, 58, 36], [196, 40, 30], [226, 104, 30]]);
+  const cl = palettePick([[170, 148, 114], [150, 122, 90], [126, 114, 98], [178, 152, 102]]), pl = palettePick([[132, 68, 38], [114, 74, 50], [98, 60, 42], [140, 84, 40]]), tr = palettePick([[90, 64, 42], [74, 58, 46], [98, 76, 52]]), wp = palettePick([[214, 58, 36], [196, 40, 30], [226, 104, 30]]);
   return new Uint8Array([cl[0], cl[1], cl[2], pl[0], pl[1], pl[2], s[0], s[1], s[2], 46, 36, 30, 58, 44, 34, 56, 52, 50, tr[0], tr[1], tr[2], 114, 98, 72, 26, 22, 20, 174, 166, 154, 30, 26, 22, wp[0], wp[1], wp[2]]);
 }
 // how a raider's colours are shaded when it has no look of its own: the helmet is bare metal, the pack is cloth
@@ -4800,7 +5013,7 @@ const RAIDER_PF = new Uint8Array([0, 0, 0, 0, 0, 4, 0, 2, 0, 4, 0, 0]);
 // Slots: 0 the skin of the body, 1 where it is burnt darkest, 2 the face, 3 the bindings on the feet, 4 the hands,
 // 6 the rags round the hips and legs, 7 the paler rags, 8 leather, 10 the scalp.
 function palZombie(tier=0,lava=false) {
-  const sk = pick([[134, 172, 99], [115, 150, 82], [126, 160, 85], [148, 175, 107], [105, 149, 88]]), k = .66, lg = pick([[196, 168, 112], [178, 150, 100], [206, 190, 156], [160, 140, 104]]), rg = pick([[226, 214, 186], [214, 200, 168], [232, 222, 200]]);
+  const sk = palettePick([[134, 172, 99], [115, 150, 82], [126, 160, 85], [148, 175, 107], [105, 149, 88]]), k = .66, lg = palettePick([[196, 168, 112], [178, 150, 100], [206, 190, 156], [160, 140, 104]]), rg = palettePick([[226, 214, 186], [214, 200, 168], [232, 222, 200]]);
   // Increasing heat chars bare skin first. At the bottom only the hot
   // interior and the edges of the basalt shell still give off light.
   if(lava)return new Uint8Array([63,48,52, 48,37,41, 87,50,41, 48,35,32, 86,47,34, 255,83,12,
@@ -4811,8 +5024,8 @@ function palZombie(tier=0,lava=false) {
      ...skin.map(v=>v*.91), 123,61,29, ...lg.map(v=>v*(1-.48*d)), ...rg.map(v=>v*(1-.29*d)),
      45,25,24, 223,135-47*d,38, ...skin.map(v=>v*.52), 156+99*d,255-89*d,73-41*d]);
 }
-// how the Scorched are shaded: blotched and peeling where the burn is darkest (6), the rags a weave (2)
-const SCORCH_PF = new Uint8Array([0, 6, 0, 2, 0, 0, 2, 2, 0, 0, 6, 0]);
+// Scorched bare skin (11), charred patches (6) and woven rags (2).
+const SCORCH_PF = new Uint8Array([11, 6, 11, 2, 11, 0, 2, 2, 0, 0, 6, 0]);
 // Materials 9 and 10 are basalt fissures and the white-hot windup.
 const MAGMA_PF = new Uint8Array([9,9,9,2,9,3,9,2,0,3,9,3]);
 // frames: 0 torso, 1 head, 2 right upper arm, 3 left upper arm, 4 right hand, 5 left hand,
@@ -5004,6 +5217,8 @@ function actorFrames(a) {
   const F = AFR, cy = Math.cos(a.yaw), sy = Math.sin(a.yaw), Rx = cy, Rz = -sy, Fx = -sy, Fz = -cy;
   const zom = a.kind === K_ZOM, amp = clamp(a.spd / 1.2, 0, 1), run = clamp((a.spd - 3.2) / 3.2, 0, 1), ph = a.gait * TAU, cr = a.cr, pr = a.pr, sl = a.sl, up = 1 - pr;
   const stride = stridePlan(a, amp, run, ph, Rx, Rz, Fx, Fz);
+  const motion = figSense(a), figureId = a.netEnemy || a.id;
+  const sink = a.thr || a.mel || a.hov || a.fin || a.swg>.01 ? 0 : motion.sink * stride.weight * .083;
   const g = a.swg, fl = a.fall * (1 - g), hang = Math.max(g, fl);
   let tL = Math.sin(ph) * (.32 + .42 * run) * amp, tR = -tL;
   let kL = Math.max(0, Math.sin(ph - 1.1)) * (.55 + .6 * run) * amp, kR = Math.max(0, Math.sin(ph - 1.1 + PI)) * (.55 + .6 * run) * amp;
@@ -5021,7 +5236,7 @@ function actorFrames(a) {
   const settle = .929 - cr*.295 - amp*(.064+.022*run) - .025*stride.bob;
   hip = lerp(hip, settle - (a.limp ? .041*Math.max(0,stride.drive) : 0), stride.weight);
   const yv = a.y + a.stepOff;
-  let aT = .06 + .2 * run + .35 * cr - a.pitch * .2 + (zom ? .32 + Math.sin(T * 1.3 + a.id) * .05 : 0) - a.flinch * .25;
+  let aT = .06 + .2 * run + .35 * cr - a.pitch * .2 + (zom ? .32 + (a.alive ? Math.sin(T * 1.3 + figureId) * .05 : 0) : 0) - a.flinch * .25;
   if (a.kind === K_PLY) aT += BladeAnim.lean(a);
   aT += stride.breath*.017 + stride.bob*.02 - run*(1-stride.forward)*.105;
   if (zom) {
@@ -5042,16 +5257,25 @@ function actorFrames(a) {
   let Ox = a.x + Fx*off + Rx*weightShift, Oy = yv+hip, Oz = a.z + Fz*off + Rz*weightShift;
   if (g > 0) { Ox = lerp(Ox, a.x - Yx * .43, g); Oy = lerp(Oy, yv + 1.36 - Yy * .43, g); Oz = lerp(Oz, a.z - Yz * .43, g); }   // on the cable the body swings from the chest, not the hips
   if (fl > 0) { Ox = lerp(Ox, a.x - Yx * .2, fl); Oy = lerp(Oy, yv + 1 - Yy * .2, fl); Oz = lerp(Oz, a.z - Yz * .2, fl); }
+  // Compress the stance on landing. Keep the weapon at its original aim point
+  // and let the existing arm solver carry the change at the elbows.
+  const aimY = Oy + Yy * .47;
+  Oy -= sink;
   setF(F, 0, Xx, Xy, Xz, Yx, Yy, Yz, Ox, Oy, Oz);
   const aH = lerp(aT * .5 - a.pitch * .6 - stride.bob*.023 + stride.breath*.016, .6 - a.pitch * .5, pr), cH = Math.cos(aH), sH = Math.sin(aH);
-  setF(F, 12, Rx, 0, Rz, Fx * sH, cH, Fz * sH, Ox + Yx * .5, Oy + Yy * .5, Oz + Yz * .5);
+  const lead = motion.lead * stride.weight * (1-.8*(a.ads||0));
+  const face = a.yaw+lead, hx0 = Math.cos(face), hz0 = -Math.sin(face);
+  const tilt = zom && !a.ai?.wind && !a.ai?.rush ? (.1*Math.sin(.8*T+figureId)+.08*(figureId%3-1))*stride.weight : 0;
+  const tc = Math.cos(tilt), ts = Math.sin(tilt);
+  setF(F,12,hx0*tc+hz0*sH*ts,cH*ts,hz0*tc-hx0*sH*ts,
+    hz0*sH*tc-hx0*ts,cH*tc,-hx0*sH*tc-hz0*ts, Ox+Yx*.5,Oy+Yy*.5,Oz+Yz*.5);
   const cp = Math.cos(a.pitch), Dx = Fx * cp, Dy = Math.sin(a.pitch), Dz = Fz * cp;
-  const Ncx = Ox + Yx * .47, Ncy = Oy + Yy * .47, Ncz = Oz + Yz * .47, w0 = a.wi[0], w1 = a.wi[1], two = (w0 ? 1 : 0) + (w1 ? 1 : 0) === 1;
+  const Ncx = Ox + Yx * .47, Ncy = aimY, Ncz = Oz + Yz * .47, w0 = a.wi[0], w1 = a.wi[1], two = (w0 ? 1 : 0) + (w1 ? 1 : 0) === 1;
   a.gon[0] = a.gon[1] = 0; let supOn = false, supX = 0, supY = 0, supZ = 0, lhx = Ncx, lhy = Ncy, lhz = Ncz;
   const lh = g > .05 ? (!w1 ? 1 : !w0 ? 0 : -1) : -1;   // the hand on the cable: the left if it is free, else the right, else neither
   for (let q = 0; q < 2; q++) {
     const h = two && !w0 ? 1 - q : q, side = h === 0 ? 1 : -1, W = a.wi[h];
-    const shx = Ncx + Xx * .2 * side, shy = Ncy + Xy * .2 * side, shz = Ncz + Xz * .2 * side;
+    const shx = Ncx + Xx * .2 * side, gripY = Ncy + Xy * .2 * side, shy = gripY - sink, shz = Ncz + Xz * .2 * side;
     let hx, hy, hz;
     if (BladeAnim.active(a, h)) {
       [hx, hy, hz] = BladeAnim.hand(a, h, shx, shy, shz);
@@ -5060,8 +5284,8 @@ function actorFrames(a) {
       if (two) {
         if (long) { gx = Ncx + Rx * side * .1 + dx * .26; gy = Ncy - .13 + dy * .26; gz = Ncz + Rz * side * .1 + dz * .26; }
         else { gx = Ncx + Rx * side * .02 + dx * .48; gy = Ncy - .04 + dy * .48; gz = Ncz + Rz * side * .02 + dz * .48; }
-      } else if (long) { gx = shx + Rx * side * .04 + dx * .3; gy = shy - .26 + dy * .3; gz = shz + Rz * side * .04 + dz * .3; }
-      else { gx = shx + Rx * side * .03 + dx * .47; gy = shy - .07 + dy * .47; gz = shz + Rz * side * .03 + dz * .47; }
+      } else if (long) { gx = shx + Rx * side * .04 + dx * .3; gy = gripY - .26 + dy * .3; gz = shz + Rz * side * .04 + dz * .3; }
+      else { gx = shx + Rx * side * .03 + dx * .47; gy = gripY - .07 + dy * .47; gz = shz + Rz * side * .03 + dz * .47; }
       if (pr > .01) { const s2 = two ? .05 : .14; gx = lerp(gx, a.x + Fx * .62 + Rx * side * s2, pr); gy = lerp(gy, yv + .2 + dy * .2, pr); gz = lerp(gz, a.z + Fz * .62 + Rz * side * s2, pr); }
       const lo = Math.max(a.lower, BladeAnim.guard(a));
       if (lo > .01) { dx = lerp(dx, -Rx * side * .3 + Fx * .72, lo); dy = lerp(dy, -.6, lo); dz = lerp(dz, -Rz * side * .3 + Fz * .72, lo); gx = lerp(gx, Ncx + Rx * side * .17 + Fx * .2, lo); gy = lerp(gy, Ncy - .32, lo); gz = lerp(gz, Ncz + Rz * side * .17 + Fz * .2, lo); }
@@ -5078,7 +5302,7 @@ function actorFrames(a) {
         const turn = anim ? anim.yaw : -side * .2 * rl;
         dx += Rx * turn; dz += Rz * turn; gy -= .05 * rl;
       }
-      if (a.aimBad) { const s3 = Math.sin(T * 2.7 + a.id) * .15, c3 = Math.cos(T * 3.3 + a.id) * .1 - .1; dx += Rx * s3; dz += Rz * s3; dy += c3; }
+      if (a.aimBad && a.alive) { const s3 = Math.sin(T * 2.7 + a.id) * .15, c3 = Math.cos(T * 3.3 + a.id) * .1 - .1; dx += Rx * s3; dz += Rz * s3; dy += c3; }
       const k = a.kick[h]; dy += k * .06; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl; gx -= dx * k * .05; gy -= dy * k * .05; gz -= dz * k * .05;
       const ux = two ? 0 : -Rx * side * .22, uz = two ? 0 : -Rz * side * .22;
       let X0 = dy * uz - dz, X1 = dz * ux - dx * uz, X2 = dx - dy * ux; const xl = Math.hypot(X0, X1, X2) || 1; X0 /= xl; X1 /= xl; X2 /= xl;
@@ -5099,10 +5323,12 @@ function actorFrames(a) {
     else if (zom) {
       const sw=Math.sin(a.atk*PI), charge=a.lavaZombie&&a.ai?.wind>0, dash=a.lavaZombie&&a.ai?.rush>0;
       const gait=Math.sin(ph+h*PI)*amp;
-      const reach=charge ? .13:dash ? .62:.439+sw*.219+gait*.087+side*.038;
-      const spread=charge ? .36:dash ? .04:.085+.038*Math.sin(T*2.3+h*PI+a.id);
+      // The trailing arm rises during a swipe. Preserve both lava charge tells.
+      const trail = h===((figureId>>1)&1) ? 0 : 1-sw;
+      const reach=charge ? .13:dash ? .62:.485+sw*.173+gait*.087-trail*.19;
+      const spread=charge ? .36:dash ? .04:.085+(a.alive ? .038*Math.sin(T*2.3+h*PI+figureId) : 0);
       hx=shx+Fx*reach+Rx*side*spread;hz=shz+Fz*reach+Rz*side*spread;
-      hy=shy+(charge ? .31:dash ? .045:-.04+Math.sin(T*2.1+a.id+h)*.066+gait*.077-sw*.19);
+      hy=shy+(charge ? .31:dash ? .045:-.04+(a.alive ? Math.sin(T*2.1+figureId+h)*.066 : 0)+gait*.077-sw*.19-trail*.224);
     }
     else {
       const drive = side*stride.drive, swingF = drive*stride.forward;
@@ -5153,7 +5379,10 @@ function actorFrames(a) {
     let c2 = Math.cos(t - k), s2 = Math.sin(t - k), ex = D0x * c2 + Frx * s2, ey = D0y * c2 + Fry * s2, ez = D0z * c2 + Frz * s2;
     const mix = stride.weight;
     if (mix > 0) {
+      const drive = stride.motion;
+      stride.motion *= figDrag(a,i,stride.stance);
       strideLeg(stride, a, i, jy, yv, Rx, Rz, Fx, Fz);
+      stride.motion = drive;
       dx = lerp(dx, stride.tx, mix); dy = lerp(dy, stride.ty, mix); dz = lerp(dz, stride.tz, mix);
       ex = lerp(ex, stride.sx, mix); ey = lerp(ey, stride.sy, mix); ez = lerp(ez, stride.sz, mix);
       if (mix < 1) {
@@ -5180,6 +5409,7 @@ function actorFrames(a) {
       for(let k=0;k<12;k++)F[ankle+k]=F[tibia+k];
     }
   }
+  figPivot(F,Ox,Oz,motion.feet * stride.weight * (1-amp));
   if (a.dn !== 0) { const lift = .14 * Math.abs(Math.sin(a.dn)); rotAll(F, 14, a.x, yv + .05, a.z, a.dnz, -a.dnx, a.dn, lift); rotAll(a.gf, 2, a.x, yv + .05, a.z, a.dnz, -a.dnx, a.dn, lift); }
 }
 // A figure with a look of its own (the player, and the figure in the lobby): pal holds its colours and palF how each one is
@@ -5192,7 +5422,7 @@ function drawActor(a, grp, lod) {
   for (let i = 0; i < APARTS.length; i++) {
     const p = APARTS[i]; if (!(p.k & km) || (lod && p.det) || (p.s & hide) || (a.lostParts & (1 << p.f))) continue;
     const c = p.ci * 3;
-    let material=p.fl || (pf ? pf[p.ci] : 0);
+    let material=p.fl || (pf ? pf[p.ci] : 0) || (p.ci===2 && !hot ? 11 : 0);
     if(hot && material===6)material=9;
     if(winding && material===9)material=10;
     // At range, bevels on a 2-pixel detail cost hundreds of extra vertices.
@@ -5357,6 +5587,67 @@ function bloodStep(dt) {
     emitPart(batch,F,IDF,0,m.red*(1-.36*m.age/m.life),3,8,0);
   }
   bloodMarks.length=keep;
+}
+
+// Claude's turn and impact cues, adapted to our 14-frame rig and grounded leg solver.
+// The render passes share this sample. No actor state is serialized or used in hit tests.
+const figureHistory = new WeakMap();
+function figSense(a) {
+  let m = figureHistory.get(a);
+  if (!m || T < m.t || T - m.t > .25) {
+    m = { t:T, yaw:a.yaw, grounded:a.onG, vy:a.vy, lead:0, feet:0, step:0, sink:0 };
+    figureHistory.set(a,m);
+    return m;
+  }
+  const dt = T-m.t;
+  if (!dt) return m;
+  const turn = angDiff(a.yaw,m.yaw);
+  const live = a.alive && !a.fin && !a.hov && !a.dn;
+  m.lead = live ? damp(m.lead,clamp(turn/dt*.085,-.36,.36),10,dt) : 0;
+  if (a.onG && !m.grounded && m.vy < -3)
+    m.sink = Math.max(m.sink,clamp((-m.vy-3)/10,0,1));
+  m.sink = live && a.onG ? damp(m.sink,0,6.5,dt) : 0;
+  // Let the spine turn over a stationary stance, then bring the feet around.
+  // The stride solver already handles moving sideways and backwards.
+  if (!live || !a.onG || a.pr>.1 || a.sl>.1 || a.swg>.1 || Math.abs(turn)>1.3) {
+    m.feet = m.step = 0;
+  } else if (a.spd>.12) {
+    m.feet = damp(m.feet,0,18,dt);
+    m.step = 0;
+  } else {
+    m.feet -= turn;
+    if (Math.abs(m.feet)>.55) m.step = .26;
+    if (m.step>0) {
+      m.feet = damp(clamp(m.feet,-.65,.65),0,16,dt);
+      m.step -= dt;
+    }
+  }
+  m.t = T; m.yaw = a.yaw; m.grounded = a.onG; m.vy = a.vy;
+  return m;
+}
+
+// Turn both complete legs, including the two independent boot frames, around the hips.
+const FIG_LEGS = [6,7,8,9,12,13];
+function figPivot(F, px, pz, angle) {
+  if (Math.abs(angle)<.0001) return;
+  const c=Math.cos(angle), s=Math.sin(angle);
+  for (const frame of FIG_LEGS) {
+    const o=frame*12;
+    for (let j=o;j<o+9;j+=3) {
+      const x=F[j], z=F[j+2];
+      F[j]=x*c+z*s; F[j+2]=z*c-x*s;
+    }
+    const x=F[o+9]-px,z=F[o+11]-pz;
+    F[o+9]=px+x*c+z*s; F[o+11]=pz+z*c-x*s;
+  }
+}
+
+// Reduce the lift of one recovering foot. Leave its support phase unchanged so
+// the sole stays in place. Wounded figures already have a dedicated limp.
+function figDrag(a,i,stance) {
+  if (a.kind!==K_ZOM || a.limp || a.ai?.rush>0 || ((a.netEnemy||a.id)&1)!==i) return 1;
+  const u=clamp(((a.gait+i*.5)%1-stance)/(1-stance),0,1);
+  return 1-.57*4*u*(1-u);
 }
 
 // Local visual effects. They never become actors, pickups or damage sources.
@@ -5864,7 +6155,7 @@ function defeat(a, dx, dy, dz, pow, src, head, finish = -1) {
   a.alive = false; a.hp = 0;
   let l = Math.hypot(dx, dz); if (l < .01) { dx = Math.sin(a.yaw); dz = Math.cos(a.yaw); l = 1; }
   a.dnx = dx / l; a.dnz = dz / l; a.vx = a.dnx * pow * 3; a.vz = a.dnz * pow * 3; a.vy = 1.2 + pow * .9; a.onG = false;
-  a.air = pow > 2.4; a.spin = a.air ? rr(5, 9) : 0; a.dnT = 0; a.h = .5; a.cr = 0; a.sl = 0;
+  a.air = pow > 2.4; a.spin = a.air ? fxr(5, 9) : 0; a.dnT = 0; a.h = .5; a.cr = 0; a.sl = 0;
   const w = a.wi[0];
   if (w) { dropGun(w.id, w.mag, Math.max(w.d.mag, Math.round(w.res * .4)), a.x, a.y + 1.1, a.z, a.dnx * 2 + rr(-1, 1), 3 + R() * 2, a.dnz * 2 + rr(-1, 1)); a.wi[0] = null; }
   if (CoopHits.host()) CoopHits.kill(a, src, head, finish);
@@ -5882,7 +6173,7 @@ function launch(x, y, z, dx, dy, dz, d, src) {
   for (let i = 0; i < (salvo ? 3 : 1); i++) {
     const side = (i === 0 ? 0 : i === 1 ? -4.5 : 4.5) / span;
     projs.push({ x, y, z, vx: dx * sp - dz * side, vy: dy * sp + (salvo ? 2.55 : k === 1 ? 2 : 0),
-      vz: dz * sp + dx * side, delay: i * .07, t: 0, d, src, a: k === 3 ? .28 : R() * TAU });
+      vz: dz * sp + dx * side, delay: i * .07, t: 0, d, src, a: k === 3 ? .28 : fxR() * TAU });
   }
 }
 function projStep(dt) {
@@ -5901,7 +6192,7 @@ function projStep(dt) {
       if (hit || p.t > 4) {
         projs.splice(i, 1);
         if (who) { hitActor(who, p.d.dmg, zone, ux, uy, uz, hx, hy, hz, p.src, p.d); dropGun('knife', 1, 0, who.x, who.y + .9, who.z, rr(-1, 1), 2, rr(-1, 1)); }
-        else { if (hit) { sparks(hx, hy, hz, wnx, wny, wnz, 4); sfxAt('stick', hx, hy, hz, 1); } dropGun('knife', 1, 0, hx - ux * .15, hy - uy * .15, hz - uz * .15, 0, 0, 0); }
+        else knifeLand(hit, hx, hy, hz, ux, uy, uz, wnx, wny, wnz);
         continue;
       }
       p.vy -= BladeAnim.GRAVITY * dt * .5;
@@ -5912,7 +6203,7 @@ function projStep(dt) {
       else for (const a of actors) if (a.alive && a !== p.src && Math.hypot(a.nx - hx, a.ny - .2 - hy, a.nz - hz) < .75) { hit = true; break; }
       if (hit || p.t > 6 || hy < LAVA_Y) { projs.splice(i, 1); explode(hx, hy, hz, p.d.cv, p.d.er, p.d.dmg, p.src); continue; }
       p.x = hx; p.y = hy; p.z = hz;
-      if (R() < dt * 60 * pBudget) part(hx, hy, hz, rr(-.3, .3), rr(-.1, .4), rr(-.3, .3), rr(.4, .9), .12, .5, 200, 200, 200, 130, 1, 3, -.2, 1.5);
+      if (fxR() < dt * 60 * pBudget) part(hx, hy, hz, fxr(-.3, .3), fxr(-.1, .4), fxr(-.3, .3), fxr(.4, .9), .12, .5, 200, 200, 200, 130, 1, 3, -.2, 1.5);
       if (p.d === WD.mortar) part(hx, hy, hz, 0, 0, 0, .15, .38, .08, 255, 162, 38, 255, 2, 1, 0, 0);
       if (k === 2) part(hx, hy, hz, 0, 0, 0, .08, p.d.pw ? .8 : .5, .2, 255, 190, 90, 255, 0, 1, 0, 0);
     }
@@ -5946,7 +6237,7 @@ function explode(x, y, z, cv, er, dmg, src, kind) {
     if (CoopHits.host()) CoopHits.blast(x, y, z, cv, er);
   }
   fireball(x, y + .2, z, Math.min(2.6, .5 + cv * .75));
-  for (let i = 0; i < 6 + cv * 5; i++) dust(x + rr(-1, 1) * cv, y + rr(0, 1.2), z + rr(-1, 1) * cv, rr(1.2, 2) + cv * .5, .5, .47, .43, .5);
+  for (let i = 0; i < 6 + cv * 5; i++) dust(x + fxr(-1, 1) * cv, y + fxr(0, 1.2), z + fxr(-1, 1) * cv, fxr(1.2, 2) + cv * .5, .5, .47, .43, .5);
   sfxAt('boom', x, y, z, .7 + cv * .14); shakeAt(x, y, z, .45 + cv * .36); lightFlash(x, y + .6, z, 9 + cv * 3, 2.3, 1.6, .7, .3);
   debrisImpulse(x, y, z, er, 9);
   if (kind === 'echo') return;
@@ -5961,7 +6252,7 @@ function explode(x, y, z, cv, er, dmg, src, kind) {
       a.flinch = 1; if (a.ai) aiHurt(a, src);
       if (src === P) hitMarker(false, a.hp <= 0);
       if (a.hp <= 0) { defeat(a, ddx, 0, ddz, 3, src, false); a.vy = 4 + 5 * (1 - d / er); }
-    } else { const k = (1 - d / er) * 6 / (d + .4); a.vx += ddx * k; a.vz += ddz * k; a.vy += 5 * (1 - d / er); a.onG = false; a.air = true; a.spin = rr(5, 9); }
+    } else { const k = (1 - d / er) * 6 / (d + .4); a.vx += ddx * k; a.vz += ddz * k; a.vy += 5 * (1 - d / er); a.onG = false; a.air = true; a.spin = fxr(5, 9); }
   }
   if (kind === 'streak') return;
   // Preserve self damage, but a squaddie's rockets cannot hurt you.
@@ -5990,10 +6281,7 @@ function pickupsStep(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i]; p.t += dt;
     if (!p.rest && !CoopHits.guest()) {
-      p.vy -= 16 * dt; if (p.vy < -40) p.vy = -40; p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.yaw += p.spin * dt;
-      if (solidAt(p.x, p.y + .15, p.z)) { p.x -= p.vx * dt; p.z -= p.vz * dt; p.vx *= -.3; p.vz *= -.3; }
-      const gy = surfY(p.x, p.z, p.y + .6);
-      if (p.y <= gy + .05 && p.vy <= 0) { p.y = gy + .05; if (p.vy > -2) { p.rest = true; p.vx = p.vz = 0; } else { p.vy = -p.vy * .3; p.vx *= .5; p.vz *= .5; p.spin *= .5; } }
+      pickupMove(p, dt);   // Only the host and solo simulate loose items.
       if (p.y < LAVA_Y - .1) { lavaSpit(p.x, p.z, 5); pickups.splice(i, 1); continue; }   // the lava keeps what falls in
     }
     if (Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z) > 90 || Math.abs(p.y - cam.y) > 46) continue;
@@ -6005,9 +6293,7 @@ function pickupsStep(dt) {
       spr(SB_PART, p.x, p.y + 3.4, p.z, 6.5, 0, 9, 1, .45 + pulse * .3, 110, 225, 255, 255); spr(SB_PART, p.x, p.y + .3, p.z, 1.6, 0, 0, 1, pulse * .7, 110, 225, 255, 255);
       continue;
     }
-    // lie on its side
-    const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-    F[0] = 0; F[1] = 1; F[2] = 0; F[3] = c; F[4] = 0; F[5] = s; F[6] = s; F[7] = 0; F[8] = -c; F[9] = p.x; F[10] = p.y; F[11] = p.z;
+    pickupFrame(p, F);
     emitGun(GW, p.d, F, 0);
     if (p.rest) {
       if (p.d.heavy) {
@@ -6023,6 +6309,68 @@ function pickupsStep(dt) {
 function wakeBodies(x0, y0, z0, x1, y1, z1) {
   debrisWake(x0, y0, z0, x1, y1, z1);
   for (const p of pickups) if (p.rest && p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1 && p.y >= y0 && p.y <= y1) p.rest = false;
+}
+
+// ===== guns lying loose: how a dropped gun moves =====
+// Where a gun ends up is part of the game, so this is a plain function of the gun, the world and the time that has passed:
+// no random numbers, nothing read from the clock or the quality level, and the same path whatever the frame rate, because it
+// always advances in steps of PK_H (what is left over of a frame is carried to the next in p.acc). The step itself uses only
+// + - * / and square roots (the three decay factors are written out as numbers), so it gives the same bits on any machine.
+// A gun is thrown, turns end over end in the air, comes off a wall the way it met it, bounces, skids and lies down flat.
+// New fields on a pick-up, all made here on first use: tum (how far it has turned end over end), tw (how fast), acc.
+const PK_H = 1 / 120, PK_SPIN = .9672161004820059, PK_SPIN_SLOW = .8898817709880238, PK_FLAT = .15351827510938598;   // exp(-4 * PK_H), exp(-14 * PK_H), 1 - exp(-20 * PK_H)
+let pickSnd = 0;
+function pickClack(p, v) { if (Math.abs(T - pickSnd) < .08) return; pickSnd = T; sfxAt(p.d.c === 2 ? 'tink' : 'clank2', p.x, p.y, p.z, clamp(v * .12, .25, 1)); }   // a sound, nothing more
+function pickupMove(p, dt) {
+  if (p.tum === undefined) { p.tum = 0; p.tw = 0; }
+  if (!(p.acc > -PK_H)) p.acc = 0;   // not yet made, or not a number
+  p.acc += dt;
+  for (let n = 0; n < 12 && p.acc >= PK_H - 1e-9 && !p.rest && p.y >= LAVA_Y - .1; n++) { p.acc -= PK_H; pickupTick(p, PK_H); }
+  if (p.rest || p.acc > PK_H) p.acc = 0;   // at rest, or a frame so long that the rest of it is let go
+}
+function pickupTick(p, h) {
+  p.vy -= 16 * h; if (p.vy < -40) p.vy = -40;
+  let mx = p.vx * h, mz = p.vz * h; const ml = Math.sqrt(mx * mx + mz * mz);
+  if (ml > 1e-6) {   // swept, so that a gun flung by a blast cannot pass through a thin wall between two steps
+    const ux = mx / ml, uz = mz / ml;
+    if (rayV(p.x, p.y + .15, p.z, ux, 0, uz, ml + .12)) {
+      const t = Math.max(0, RH.t - .12), vn = p.vx * RH.nx + p.vz * RH.nz; mx = ux * t; mz = uz * t;
+      if (vn < 0) { const vt = p.vx * RH.nz - p.vz * RH.nx; p.vx = (p.vx - 1.35 * vn * RH.nx) * .8; p.vz = (p.vz - 1.35 * vn * RH.nz) * .8; p.spin = -p.spin * .5 + vt * .9; p.tw *= -.6; if (vn < -3) pickClack(p, -vn); }
+      else if (RH.t <= 0) { mx = mz = 0; p.vx *= -.3; p.vz *= -.3; }   // inside something: back the way it came
+    }
+  }
+  p.x += mx; p.z += mz; p.y += p.vy * h; p.yaw += p.spin * h;
+  if (p.vy > 0 && solidAt(p.x, p.y + .32, p.z)) p.vy *= -.2;
+  const gy = surfY(p.x, p.z, p.y + .6);
+  if (p.y <= gy + .05 && p.vy <= 0) {
+    p.y = gy + .05;
+    if (p.vy > -2.5) {
+      // on the ground: it slides to a stop, turning flat as it goes
+      p.vy = 0; const vt = Math.sqrt(p.vx * p.vx + p.vz * p.vz), dec = 15 * h, flat = Math.round(p.tum / PI) * PI;
+      if (vt <= dec) p.vx = p.vz = 0; else { const q = (vt - dec) / vt; p.vx *= q; p.vz *= q; }
+      p.spin *= vt > .5 ? PK_SPIN : PK_SPIN_SLOW; p.tw = 0; p.tum += (flat - p.tum) * PK_FLAT;
+      if (p.vx === 0 && p.vz === 0 && Math.abs(flat - p.tum) < .04) { p.rest = true; p.tum = flat; p.spin = 0; }   // where it stops never depends on how it was turning
+    } else { pickClack(p, -p.vy); p.vy *= -.32; p.vx *= .62; p.vz *= .62; p.spin *= .6; p.tw *= -.6; }
+  } else { if (!p.tw && !p.fixed) p.tw = p.spin * 1.2; p.tum += p.tw * h; }   // in the air it turns end over end, as fast as it was set spinning
+}
+// the frame a loose gun is drawn in: on its side, turned by p.tum about its own middle
+function pickupFrame(p, F) {
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw), a = p.tum || 0, ca = Math.cos(a), sa = Math.sin(a);
+  F[0] = s * sa; F[1] = ca; F[2] = -c * sa; F[3] = c; F[4] = 0; F[5] = s; F[6] = s * ca; F[7] = -sa; F[8] = -c * ca; F[9] = p.x; F[10] = p.y + Math.abs(sa) * .12; F[11] = p.z;
+}
+
+// ===== where a thrown knife ends up when it meets the world =====
+// Part of the game (it is picked up again where it lies), so nothing here is random beyond what dropGun itself has always
+// drawn. Square on, it stops and drops, as before. At a glancing angle it skips off the surface and clatters on a little way.
+// hit: it met the world (otherwise it ran out of time in the air). (hx, hy, hz) where, (ux, uy, uz) the way it was going,
+// (nx, ny, nz) the face it met.
+function knifeLand(hit, hx, hy, hz, ux, uy, uz, nx, ny, nz) {
+  const vn = hit ? -(ux * nx + uy * ny + uz * nz) : 1;   // how squarely it met the surface: 1 is head on
+  if (hit) sparks(hx, hy, hz, nx, ny, nz, 4);
+  if (hit && vn > 0 && vn < .5) {
+    const sp = 7.5 * (1 - vn * .6), k = 1.3 * vn; sfxAt('tink', hx, hy, hz, 1.6);
+    dropGun('knife', 1, 0, hx + nx * .1, hy + ny * .1, hz + nz * .1, (ux + nx * k) * sp, (uy + ny * k) * sp + 1, (uz + nz * k) * sp);
+  } else { if (hit) sfxAt('stick', hx, hy, hz, 1); dropGun('knife', 1, 0, hx - ux * .15, hy - uy * .15, hz - uz * .15, 0, 0, 0); }
 }
 
 // ===== looks: outfits, headgear, face wear, packs and gun finishes. All of it is for show: none of it changes how you play. =====
@@ -6181,7 +6529,7 @@ function spawnZombie(x, y, z) {
   a.zTier = NLAY-1-layerOf(y); a.lavaZombie = a.zTier===NLAY-1;
   a.hp = a.maxHp = SCORCHED[a.zTier].hp;
   a.pal = palZombie(a.zTier,a.lavaZombie); a.yaw = R()*TAU;
-  a.ai = { pace:rr(.955,1.045), pursuit:0, sight:0, atkT:0, groan:rr(2,9), stuck:0, dig:0, aggro:false, tgt:null, scan:R(), wx:0, wz:0, wT:0, tick:0, drop:0, ddx:0, ddz:0,
+  a.ai = { pace:rr(.955,1.045), pursuit:0, sight:0, atkT:0, groan:fxr(2,9), stuck:0, dig:0, aggro:false, tgt:null, scan:R(), wx:0, wz:0, wT:0, tick:0, drop:0, ddx:0, ddz:0,
     wind:0, rush:0, rushCd:rr(.3,1.5), recover:0, rushX:0, rushZ:0 };
   CoopFoes.register(a);
   actors.push(a); return a;
@@ -6271,7 +6619,7 @@ function npcMove(a, tx, tz, sp, dt) {
   a.landV = 0;   // a fall hurts nobody here; what you land in can
   if (a.y < LAVA_Y) {
     if (!a.lavaZombie) a.hp -= 85 * dt;
-    if ((!a.lavaZombie || a.spd > .5) && R() < dt * 9) lavaSpit(a.x, a.z, 3);
+    if ((!a.lavaZombie || a.spd > .5) && fxR() < dt * 9) lavaSpit(a.x, a.z, 3);
     if (a.hp <= 0) { defeat(a, a.vx, 0, a.vz, .7, null, false); return; }
   }
   ai.stuck = want > .1 && mv < want * dt * .3 ? ai.stuck + dt : 0;
@@ -6491,7 +6839,7 @@ function zombieStep(a, dt, runner=P) {
   if(ai.rush>0&&a.hitWall){ai.rush=0;ai.recover=.48}
   if(ai.aggro&&d<2)faceTo(a,Math.atan2(-dx,-dz),dt,7);
   else if (tx || tz) faceTo(a, Math.atan2(-tx, -tz), dt, 7);
-  if (ai.groan <= 0) { ai.groan = rr(10, 19); if (ai.aggro) CoopFoes.sound(a,a.lavaZombie?'magmaGroan':'groan', a.x, a.y + 1.5, a.z, .8); }
+  if (ai.groan <= 0) { ai.groan = fxr(10, 19); if (ai.aggro) CoopFoes.sound(a,a.lavaZombie?'magmaGroan':'groan', a.x, a.y + 1.5, a.z, .8); }
   if (tg.alive && !ai.wind && !ai.recover && ai.atkT <= 0 && (tg !== runner || CoopFoes.canTarget(runner)) &&
       Math.hypot(tg.x-a.x,tg.z-a.z)<1.4 && Math.abs(tg.y-a.y)<1.7 &&
       clearLine(a.x, a.y + 1, a.z, tg.x, tg.y + .85, tg.z)) {
@@ -6692,7 +7040,7 @@ const CoopFoes = (() => {
   function trace(a, x, y, z, ex, ey, ez, miss) {
     const w = a.wi[0];
     tracer(x, y, z, ex, ey, ez, 255, 170, 120, w.d.tr || .03);
-    const whiz = miss && R() < .4;
+    const whiz = miss && fxR() < .4;
     if (whiz && miss === P) sfx('whiz', .7);
     if (a.netEnemy) queue(a, sounds.length, [cm(x), cm(y), cm(z), cm(ex), cm(ey), cm(ez),
       BOTGUNS.indexOf(w.id), whiz && miss !== P ? miss.netPeer : -1]);
@@ -7479,7 +7827,7 @@ function firePlayer(h, wi) {
   if (d.rail) { part(mx, my, mz, 0, 0, 0, .12, .7, 1.4, 150, 230, 255, 255, 3, 1, 0, 0); lightFlash(mx, my, mz, 10, .8, 1.5, 2, .12); }
   else { part(mx, my, mz, 0, 0, 0, .05, big ? .5 : .32, big ? .8 : .5, 255, 214, 150, 255, 3, 1, 0, 0); lightFlash(mx, my, mz, 7, 1.5, 1.15, .6, .07); }
   sfx(d.snd, 1); shake = Math.min(1.6, shake + d.rc * 2.2 * SHAKE);
-  if (!d.proj && !d.rail && pBudget > .5) debris(mx - dx * .3 + cam.rx * .08, my - dy * .3, mz - dz * .3 + cam.rz * .08, cam.rx * rr(1.5, 3) + P.vx, rr(1.5, 3), cam.rz * rr(1.5, 3) + P.vz, .018, .045, .018, 196, 158, 72, 4, 1.1, 0);
+  if (!d.proj && !d.rail && pBudget > .5) debris(mx - dx * .3 + cam.rx * .08, my - dy * .3, mz - dz * .3 + cam.rz * .08, cam.rx * fxr(1.5, 3) + P.vx, fxr(1.5, 3), cam.rz * fxr(1.5, 3) + P.vz, .018, .045, .018, 196, 158, 72, 4, fxr(2.5, 3.5), 0);
   if (wi.mag <= 0 && wi.res > 0 && P.od <= 0) startReload(wi);
 }
 // throw a knife at whatever the crosshair is on. It lies where it lands, to be picked up again.
@@ -7620,7 +7968,7 @@ function playerStep(dt) {
   if (wasG && !P.onG && P.vy <= 0 && SW.st < 2 && snapDown(P)) P.onG = true;
   if (P.landV > 0) {
     if (P.landV > 4.5) { P.dip = Math.min(.26, P.landV * .018) * (REDUCED ? .35 : 1); sfx('land', clamp(P.landV / 10, .4, 1.4)); }
-    if (P.landV > 13) { for (let i = 0; i < 7; i++) dust(P.x + rr(-.6, .6), P.y + .15, P.z + rr(-.6, .6), rr(.8, 1.5), .62, .6, .56, .5); shake = Math.min(1.6, shake + .35 * SHAKE); }   // a long drop: no harm done, but you feel it
+    if (P.landV > 13) { for (let i = 0; i < 7; i++) dust(P.x + fxr(-.6, .6), P.y + .15, P.z + fxr(-.6, .6), fxr(.8, 1.5), .62, .6, .56, .5); shake = Math.min(1.6, shake + .35 * SHAKE); }   // a long drop: no harm done, but you feel it
     const ls = Math.hypot(P.vx, P.vz); if (ls > 8.5 && P.stance !== 2 && P.rollT <= 0 && P.slideT <= 0 && SW.st < 2) { P.slideT = 1.1; P.stance = 1; P.autoSl = true; sfx('slide'); } P.landV = 0;
   }
   if (!boxFree(P.x, P.y, P.z, P.hw, P.h)) unstick(P);
@@ -8073,7 +8421,7 @@ function meleeStep(dt) {
 // where a body comes down hard: a bite out of the floor, a ring of dust, and the stands on their feet
 function slamFx(x, y, z, pow, src = P) {
   carve(x, y + .05, z, .5 * pow, 1, src); carveFx(0, 1, 0, 12, 1.3);
-  for (let i = 0; i < 9; i++) { const an = i / 9 * TAU; dust(x + Math.cos(an) * .9, y + .25, z + Math.sin(an) * .9, rr(1, 1.7), .66, .5, .36, .5); }
+  for (let i = 0; i < 9; i++) { const an = i / 9 * TAU; dust(x + Math.cos(an) * .9, y + .25, z + Math.sin(an) * .9, fxr(1, 1.7), .66, .5, .36, .5); }
   sfxAt('boom', x, y, z, .5 * pow); sfxAt('thud', x, y, z, 1); shakeAt(x, y, z, .75 * pow); CROWD.v = 1;
 }
 function finConfirm(key, kind) {
@@ -10589,7 +10937,7 @@ function renderBag(near=nearbyCases(),ground=nearbyGuns()){
   head(left,'On the ground',ground.length+' NEARBY');
   if(!ground.length)left.append(el('p','','Move within reach of a gun or a marked case to inspect it.'));
   for(const o of ground)offer(left,o,pickups);
-  head(right,'Ready slots',P.knives+' KNIFE'+(P.knives===1?'':'S'));
+  head(right,'Ready slots',P.knives+(P.knives===1?' KNIFE':' KNIVES'));
   P.inv.forEach((w,i)=>{
     if(!w){right.append(el('div','bag-empty',(i+1)+'    /    Empty '+(i<2?'long gun':'sidearm')));return}
     const inHand=P.hand.includes(i);
@@ -10657,7 +11005,14 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
       if(full||previous.get(row[0])!==key)rows.push(row);
     }
     for(const c of caches)add([...loc(c),c.kind,+c.open,c.items.map(itemRow)]);
-    for(const o of pickups)add([...loc(o),o.id,o.mag,o.res,+o.rest,Math.min(50,Math.floor(o.t*100)),+!!o.fixed,+!!o.manual]);
+    // Only the host simulates the flight. Append a visual roll in hundredths
+    // of a radian, leaving all existing fields and claim keys in place.
+    for(const o of pickups){
+      const row=[...loc(o),o.id,o.mag,o.res,+o.rest,Math.min(50,Math.floor(o.t*100)),+!!o.fixed,+!!o.manual];
+      const roll=Math.round((o.tum||0)*100);
+      if(roll)row.push(roll);
+      add(row);
+    }
     if(!full)for(const id of previous.keys())if(!next.has(id))removed.push(id);
     if(!full&&!rows.length&&!removed.length)return;
     if(full){ticks=0;refresh=false}
@@ -10676,7 +11031,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
       const o=list[i];
       if(keep?!keep.has(o.lootId):removed.has(o.lootId))list.splice(i,1);
     }
-    for(const [id,x,y,z,a,k,m,r,rest,t,fixed,manual] of data.rows){
+    for(const [id,x,y,z,a,k,m,r,rest,t,fixed,manual,roll=0] of data.rows){
       const pos={lootId:id,x:x/100,y:y/100,z:z/100,vy:0};
       const o=old.get(id);
       if(typeof k==='number'){
@@ -10692,7 +11047,7 @@ function makeCoopLoot(getNet=()=>typeof TowerNet==='undefined'?null:TowerNet){
       }else if(isGun(k)){
         const p=o||{id:k,d:WD[k]};
         Object.assign(p,pos,{yaw:a/100,mag:m,res:r,rest:!!rest,t:Math.max(p.t||0,t/100),
-          vx:0,vz:0,spin:0,manual:!!manual,fixed:!!fixed});
+          vx:0,vz:0,spin:0,tum:roll/100,manual:!!manual,fixed:!!fixed});
         if(!o)pickups.push(p);
       }
     }
