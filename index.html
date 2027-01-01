@@ -13630,6 +13630,7 @@ function clearSim() {
 let buildSerial=0;
 function genBegin(sd, thenPlay) {
   crowdHush(); mode = 'load'; autoPlay = !!thenPlay; loadSeed = sd; loadStage = 0; loadI = 0; mapUsed = false; regenT = -1; clearSim();
+  PhoneSession.sync();
   for (const s of subs) { s.dirty = false; s.n = 0; s.nq = 0; }
   for (const rc of rchunks) { rc.nq = 0; rc.up = false; }
   $('go').disabled = true; $('go').textContent = 'Building map';
@@ -13728,7 +13729,7 @@ function startRaid() {
   mode = 'play'; $('menu').hidden = true; hubLeave(); hudT = 0; stage.classList.add('play');
   crowdSay('start'); meshPlace();
   big('Prisoner intake'); toast('Four gates. Drop now or wait 30 seconds for the floor to open. Gold-armored raiders carry rare gear.', 6);
-  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
+  PhoneSession.sync();
 }
 function endRaid(ok, why) {
   if (mode !== 'play') return;
@@ -13736,6 +13737,7 @@ function endRaid(ok, why) {
   if (PAUSE.on) { PAUSE.back = false; pauseSet(false); }
   finReset();
   resetFingers();mode = 'end'; stage.classList.remove('play'); SW.st = 0; SW.on = false; SW.man = false; swHeld = false; fireBtn = mouseL = mouseR = false; IN.fire[0] = IN.fire[1] = false; P.adsOn = false; AA.t = null;
+  PhoneSession.sync();
   // what the raid came to: out alive, the cash and the guns you carry are banked; down, the kit you took in is gone
   const rep = { ok: !!ok, why: why || '', cash: P.cash, loot: P.loot, bounty: P.bounty, kills: P.kills, nelsons: P.nelsons, best: bestStreak, used: streakUses, time: P.raidT, guns: [], knives: 0, lost: null };
   bagBank(rep);
@@ -14217,6 +14219,7 @@ function pauseSet(on, forPack = false) {
   $('pause').hidden = !on;
   stage.classList.toggle('held', raidHeld());
   stage.classList.toggle('looting', forPack);
+  PhoneSession.sync();
   // nothing stays pressed across a pause
   resetFingers();mouseL=mouseR=false;hookUp(); for (const k in K) K[k] = 0;
   TowerNet.neutral(); mPrev = 0;
@@ -14361,7 +14364,7 @@ function tick(raw) {
   let dt = Math.min(raw, .05);
   padPoll(dt);
   if (mode !== 'play') { if (PAUSE.on) pauseSet(false); }
-  else if (PAD.dn[9]) { pauseSet(!pauseMenuOpen()); PAD.dn.fill(0); }
+  else if (!TowerNet.covered()&&PAD.dn[9]) { pauseSet(!pauseMenuOpen()); PAD.dn.fill(0); }
   else if (PAD.lost) pauseSet(true);   // the controller in use went away
   PAD.lost = false;
   if ((PAUSE.on || mode !== 'play')&&!TowerNet.covered()) padMenu(dt);   // in the lobby and on the pause screen the controller works the buttons
@@ -16394,6 +16397,54 @@ const SquadCheck=(()=>{
   return {enabled,begin,step,receive,finish,stop};
 })();
 
+// Keep the display awake during a visible raid, including real-time looting.
+// Reacquire after app switches. A denial or OS revocation must never spin.
+const PhoneSession=(()=>{
+  let held=null,pending=null,away=false;
+  const active=()=>!away&&!document.hidden&&mode==='play'&&!raidHeld();
+  async function release(lock){
+    try{if(lock&&!lock.released)await lock.release()}catch{}
+  }
+  async function sync(){
+    if(!active()){
+      const lock=held;
+      held=pending=null;
+      return release(lock);
+    }
+    if(held||pending)return;
+    const token=pending={};
+    try{
+      const lock=await navigator.wakeLock?.request('screen');
+      if(!lock||lock.released)return;
+      // A previous request can resolve after exit or after a fresh raid starts.
+      if(pending!==token||!active())return release(lock);
+      held=lock;
+      lock.addEventListener('release',()=>{if(held===lock)held=null},{once:true});
+    }catch{}finally{if(pending===token)pending=null}
+  }
+  function interrupted(){
+    if(mode!=='play')return;
+    // Some phones send visibilitychange without blur or pointercancel.
+    if(TowerNet.active)TowerNet.blurInput();
+    else if(!PAUSE.on)pauseSet(true);
+    PAD.free.fill(0);PAD.rest.fill(0);PAD.dn.fill(0);PAD.was.fill(0);
+    PAD.cr=PAD.xT=-1;
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)interrupted();
+    sync();
+  });
+  addEventListener('pagehide',()=>{away=true;interrupted();sync()});
+  addEventListener('pageshow',()=>{away=false;sync()});
+  // Modern screen rotation events can arrive before the viewport resize.
+  window.screen?.orientation?.addEventListener?.('change',()=>{
+    if(mode==='play'&&INP.mode==='touch'){
+      resetFingers();TowerNet.neutral();P.adsOn=false;
+    }
+  });
+  return {sync};
+})();
+
 // ===== start-up, and the hooks the test scripts use =====
 function boot() {
   const q0 = /[?&]q=(\d)/.exec(location.search), s0 = /[?&]seed=(\d+)/.exec(location.search);
@@ -16954,8 +17005,11 @@ const ROOM=(()=>{
   // be reported before an incompatible guest is allowed into the raid.
   const protocol=5, versionError='Game versions differ. Refresh both games and rejoin the room.';
   const onlineOnly=/(?:^|[?&])online=1(?:&|$)/.test(window.location?.search||'');
+  // QA can require TURN on both ends. Invitations never copy test flags.
+  const relayOnly=onlineOnly&&/[?&]check=tower(?:&|$)/.test(window.location.search)&&/[?&]relay=1(?:&|$)/.test(window.location.search);
   const noLink='Could not open a direct game connection. Retry on another network or ask a different player to host.';
   const R={phase:'idle',training:false,host:false,id:-1,code:'',mode:'coop',players:[],seed:0,online:false,status:'',error:'',
+    route:()=>active?.route?.()||'',
     localTabs:()=>!!active?.tabsOnly?.(),
     practice:name=>{if(active)return false;
       const leave=(reason='')=>{active=null;Object.assign(R,{training:false,host:false,id:-1,phase:'idle',seed:0,players:[],code:''});update('',reason);R.onLeave?.(reason)};
@@ -17066,10 +17120,31 @@ const ROOM=(()=>{
       const l={key,c,id:host?-1:0,last:Date.now(),buf:''};
       links.set(key,l);return l
     }
+    // Read only the selected transport type, never IP addresses.
+    async function labelRoute(l,remaining=3){
+      const pc=l.c?.peerConnection;
+      if(!pc?.getStats||!live()||links.get(l.key)!==l)return;
+      try{
+        const stats=await pc.getStats();
+        let selected;
+        stats.forEach(row=>{
+          if(row.type==='transport'&&row.selectedCandidatePairId)selected=stats.get(row.selectedCandidatePairId);
+        });
+        if(!selected)stats.forEach(row=>{
+          if(row.type==='candidate-pair'&&row.state==='succeeded'&&(row.selected||row.nominated))selected=row;
+        });
+        if(!live()||links.get(l.key)!==l)return;
+        const local=stats.get(selected?.localCandidateId),remote=stats.get(selected?.remoteCandidateId);
+        if(local?.candidateType==='relay'||remote?.candidateType==='relay')l.path='Relay';
+        else if(local?.candidateType&&remote?.candidateType)l.path='Direct';
+        else if(remaining)return setTimeout(()=>labelRoute(l,remaining-1),750);
+        if(l.path&&R.phase==='lobby')R.onChange?.();
+      }catch{}
+    }
     function bind(c){
       if(!live()||links.size>=8||links.has(c.peer)){c.close();return}
       const l=attach(c.peer,c);
-      c.on('open',()=>{if(!host&&!send(l,hello))drop(l)});
+      c.on('open',()=>{if(!host&&!send(l,hello))return drop(l);labelRoute(l)});
       c.on('data',s=>{
         if(typeof s!=='string'||(s[0]!=='+'&&s[0]!=='=')||s.length>4001||l.buf.length+s.length>131073){c.close();drop(l);return}
         l.buf+=s.slice(1);if(s[0]==='+')return;
@@ -17095,9 +17170,33 @@ const ROOM=(()=>{
         if(bc){send(links.get('H'),['x']);bc.close();bc=null}
         links.clear()
       }
-      load().then(Peer=>{
+      Promise.all([load(),(async function relayServers(endpoint,method){
+  let timer;
+  try{
+    const ctl=new AbortController();
+    timer=setTimeout(()=>ctl.abort(),5500);
+    const response=await fetch(endpoint,{method,cache:'no-store',credentials:'omit',
+      referrerPolicy:'no-referrer',redirect:'error',signal:ctl.signal});
+    if(!response.ok)return [];
+    const data=await response.json(),list=Array.isArray(data)?data:data?.iceServers;
+    if(!Array.isArray(list))return [];
+    const results=[];
+    for(const e of list.slice(0,16)){
+      if(!e||typeof e.username!=='string'||typeof e.credential!=='string'||
+        !e.username.length||!e.credential.length||e.username.length>512||e.credential.length>1024)continue;
+      const urls=(Array.isArray(e.urls)?e.urls:[e.urls]).slice(0,10).filter(v=>{
+        if(typeof v!=='string'||v.length>320)return false;
+        const m=/^turns?:[a-z0-9]+(?:[a-z0-9.-]*[a-z0-9])?(?::(\d{1,5}))?(?:\?transport=(udp|tcp))?$/i.exec(v);
+        return m&&(!m[1]||Number(m[1])>0&&Number(m[1])<=65535);
+      });
+      if(urls.length)results.push({urls,username:e.username,credential:e.credential});
+    }
+    return results;
+  }catch{return []}
+  finally{clearTimeout(timer)}
+})("https://imageryfriends-dead-drop.metered.live/api/v1/turn/credentials?apiKey=09d04ed57c59b709cb629e3ec932633dfbd0","GET")]).then(([Peer,relays])=>{if(!live())return;if(!relays.length&&relayOnly)return leave('Relay unavailable. Check the relay configuration or quota.');
         if(!live())return;
-        peer=new Peer(host?addr:addr+'-'+me,{secure:true,debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]}});
+        peer=new Peer(host?addr:addr+'-'+me,{secure:true,debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}].concat(relays),iceTransportPolicy:relayOnly?'relay':'all'}});
         peer.on('open',()=>{
           if(!live())return;
           retries=nextTry=0;signaled=true;
@@ -17133,6 +17232,7 @@ const ROOM=(()=>{
       }).catch(()=>offline('Online rooms could not load. Refresh the game and retry.'))
     }
     const session=active={
+      route:()=>[...new Set([...links.values()].filter(l=>l.id>=0&&l.c&&l.path).map(l=>l.path))].join(' + '),
       tabsOnly:()=>host&&links.size>0&&[...links.values()].every(l=>!l.c),
       leave,setMode:m=>{if(host&&R.phase==='lobby'){R.mode=mode(m);roster();return true}return false},
       start:n=>host&&R.phase==='lobby'&&R.players.length>=(R.mode==='teams'?4:2)&&start(n),
@@ -17198,6 +17298,13 @@ function setupSquadsUI(){
 #sqPanel button[aria-pressed=true]{border-color:#ffbc43;color:#ffca70;background:#563813}
 #sqPanel #sqCode{text-transform:uppercase;font:700 19px monospace;letter-spacing:.09em;flex:1.65}
 #sqPanel #sqGoJoin{flex:1}
+#sqPanel [data-sqpad]{outline:3px solid #ffdb77;outline-offset:2px;box-shadow:0 0 0 3px #17100a}
+#sqPanel[data-edit]>:not(#sqTitle):not(#sqKeys):not(#sqPadHint){display:none}
+#sqKeyGrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#sqRoot #sqKeyGrid button{padding:6px 0;font:600 17px monospace}
+#sqPanel #sqKeyValue{display:block;color:#ffe3a3;white-space:pre-wrap;font:700 18px monospace;padding:10px;background:#100c09;text-align:center;overflow-wrap:anywhere;margin:6px 0 10px}
+#sqPanel #sqPadHint{font-size:15px;color:#edc582;text-align:center;margin:10px 0 0}
+#sqPanel #sqKeys button{padding:8px 3px}
 #sqList>div{padding:8px;background:#ffffff08;margin-bottom:4px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #sqList>div:first-child{border-left:3px solid #f6ac26}
 #sqRoot button{cursor:pointer}#sqRoot button:disabled{cursor:default}#sqPanel p{color:#dfc7a2;font:500 16px/1.2 "Barlow Condensed",sans-serif;margin:8px 0 13px;overflow-wrap:anywhere}
@@ -17227,6 +17334,12 @@ function setupSquadsUI(){
 <p id="sqResult" hidden></p>
 <p id="sqInfo" role="status"></p>
 <div class="sqRow"><button id="sqBack">Back</button><button id="sqAct" class="sqGo">Create room</button></div>
+<div id="sqKeys" hidden>
+<div id="sqKeyLabel"></div><output id="sqKeyValue" aria-labelledby="sqKeyLabel"></output>
+<div id="sqKeyGrid"></div>
+<div class="sqRow"><button id="sqErase">Delete</button><button id="sqClear">Clear</button><button id="sqDone" class="sqGo">Done</button></div>
+</div>
+<p id="sqPadHint" hidden></p>
 </section></div>`;
   doc.body.appendChild(root);
   const el=id=>root.querySelector('#sq'+id), pop=el('Pop'), act=el('Act'), info=el('Info'), code=el('Code');
@@ -17235,7 +17348,8 @@ function setupSquadsUI(){
   const joinLabel=()=>{el('GoJoin').textContent=R.error&&attempted&&attempted===clean(code.value)?'Retry':'Join'};
   code.oninput=joinLabel;
   const visible=()=>!pop.hidden;
-  function hide(){pop.hidden=true;options=false;el('Chip').hidden=R.phase!=='match'||!!result||R.mode==='coop'}
+  const pad=squadPad(doc,el,R,visible,clean,()=>options,()=>!!result,hide);
+  function hide(){pop.hidden=true;options=false;pad.sync();el('Chip').hidden=R.phase!=='match'||!!result||R.mode==='coop'}
   function show(){
     options=R.phase==='match'&&!result;
     if(options)window.DDTower?.blurInput();
@@ -17249,7 +17363,7 @@ function setupSquadsUI(){
     last=phase;
     const chip=el('Chip');
     chip.hidden=!fight||visible()||R.mode==='coop';chip.textContent=label||'Room · '+R.code;
-    if(pop.hidden)return;
+    if(pop.hidden){pad.sync();return}
     if(idle){
       const name=el('Name'),saved=callsign();
       if(saved||name.readOnly)name.value=saved;
@@ -17280,11 +17394,13 @@ function setupSquadsUI(){
     const pending=!!result&&h&&coop&&!!window.DDTower?.pendingResult?.();
     const next=pending?'Confirming results with your squad…':R.training?'Practice complete.':h?'Raid complete. Select New round to return to the lobby.':'Raid complete. Waiting for the host to start a new round.';
     const status=result?next:fight&&options&&coop?'The raid continues while this menu is open.':R.status;
-    info.textContent=[R.error||status,lobby&&h&&!R.online?'Invites are available when online.':lobby&&h?'Keep the host tab open during play.':null,lobby&&!h?(R.online?'Connected online.':'Connected in this browser.')+' Waiting for the host to start.':null].filter(Boolean).join('\n');
+    const route=lobby&&R.route?.();
+    info.textContent=[R.error||status,route?'Connection · '+route:null,lobby&&h&&!R.online?'Invites are available when online.':lobby&&h?'Keep the host game on screen during play.':null,lobby&&!h?(R.online?'Connected online.':'Connected in this browser.')+' Waiting for the host to start.':null].filter(Boolean).join('\n');
     act.hidden=waiting||(!h&&(lobby||!!result));act.disabled=pending||lobby&&R.players.length<(teams?4:2);
     act.textContent=idle?'Create room':lobby?'Start raid':result?'New round':'Resume';
     el('Back').disabled=pending;
     el('Back').textContent=idle?'Back':waiting?'Cancel':R.training?'End practice':h?'Close room':'Leave room';
+    pad.sync();
   }
   opener.onclick=()=>{if(doc.fullscreenElement&&!doc.fullscreenElement.contains(root))doc.exitFullscreen?.().catch(()=>{});show()};el('Chip').onclick=show;
   act.onclick=()=>{if(R.phase==='idle'){attempted='';R.create(selected,callsign()||el('Name').value)}
@@ -17299,14 +17415,15 @@ function setupSquadsUI(){
     attempted=key;code.value=key;R.join(key,callsign()||el('Name').value)
   };
   for(const id of ['Copy','Short'])el(id).onclick=async()=>{
-    const value=id==='Copy'&&location.protocol!=='file:'?location.href.split('#')[0]+'#room='+R.code:R.code;
+    const version=/(?:[?&])v=([A-Za-z0-9._-]{1,64})(?:&|$)/.exec(location.search||'');
+    const value=id==='Copy'&&location.protocol!=='file:'?location.href.split(/[?#]/)[0]+(version?'?v='+version[1]:'')+'#room='+R.code:R.code;
     try{await navigator.clipboard.writeText(value);info.textContent=id==='Copy'&&location.protocol!=='file:'?'Invite copied.':'Code copied.'}
     catch{code.value=R.code;info.textContent='Share room code '+R.code}
   };
   for(const ev of ['keydown','keyup','keypress','pointerdown','pointerup','pointermove','mousedown','mouseup','touchstart','touchend','touchmove','wheel','click'])root.addEventListener(ev,e=>e.stopPropagation());
   pop.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&e.target===code){e.preventDefault();el('GoJoin').click()}
-    if(e.key==='Escape'&&(R.phase==='idle'||options))hide();
+    if(e.key==='Escape'&&!pad.cancelEdit()&&(R.phase==='idle'||options))hide();
     if(e.key==='Tab'){
       const a=[...pop.querySelectorAll('input,button')].filter(b=>!b.disabled&&b.getClientRects().length);
       if(a.length){e.preventDefault();a[(a.indexOf(doc.activeElement)+(e.shiftKey?-1:1)+a.length)%a.length].focus()}
@@ -17315,6 +17432,160 @@ function setupSquadsUI(){
   const invite=()=>{if(window.__dd?.mode==='play')return;const m=/^#room=([A-Z0-9]{8})$/i.exec(location.hash);if(m&&R.phase==='idle'){code.value=clean(m[1]);show()}};
   window.addEventListener('hashchange',invite);invite();
   return {sync,show,hide,visible,hud(s){label=s;el('Chip').textContent=s},report(s){result=s||'Raid over';show()}};
+}
+// While the squad dialog covers the game the tower's normal pad menu is
+// asleep. Poll only while this dialog is visible. A face button activates on
+// release, so opening a room or resuming cannot reuse that press in play.
+function squadPad(doc,el,R,visible,clean,options,report,hide){
+  if(!window.navigator?.getGamepads||!window.requestAnimationFrame)return {sync(){},cancelEdit:()=>false};
+  const panel=el('Panel'),code=el('Code'),name=el('Name'),hint=el('PadHint'),keys=el('Keys');
+  const act=el('Act'),back=el('Back'),join=el('GoJoin'),done=el('Done');
+  let frame=0,focus=null,edit=null,text='',letters=[],screen='',rows=[],held=null;
+  let device=-1,previous=0,dir=-1,repeat=0,centered=false,kind='';
+  const valid=()=>/^[A-Z2-9]{8}$/.test(clean(code.value));
+  function choices(){
+    if(edit)return [...letters,[el('Erase'),el('Clear'),done]];
+    const out=[];
+    if(R.phase==='idle'){
+      if(!name.readOnly)out.push([name]);
+      out.push([code,join]);
+    }else if(R.phase==='lobby')out.push([el('Copy'),el('Short')]);
+    if(R.phase==='idle'||R.phase==='lobby')out.push([el('Co'),el('Vs'),el('Teams')]);
+    if(R.phase==='idle')out.push([el('Drill')]);
+    out.push([back,act]);
+    return out.map(row=>row.filter(b=>!b.hidden&&!b.disabled)).filter(row=>row.length);
+  }
+  function home(){
+    if(edit)return edit===code&&text.length===8?done:letters[0][0];
+    if(R.phase==='idle'&&valid())return join;
+    return !act.hidden&&!act.disabled?act:rows[0]?.[0];
+  }
+  function deactivate(){
+    focus?.removeAttribute('data-sqpad');focus=held=null;hint.hidden=true;
+  }
+  function select(target){
+    deactivate();
+    if(!target)return;
+    focus=target;focus.setAttribute('data-sqpad','');
+    // Focusing an input opens a browser keyboard on some TVs and phones.
+    (target===code||target===name?panel:target).focus({preventScroll:true});
+    const [a,b,x]=kind==='sony'?['✕','○','□']:kind==='switch'?['B','A','Y']:['A','B','X'];
+    hint.textContent='D-pad move  ·  '+a+' select  ·  '+b+(edit?' cancel  ·  '+x+' delete':options()?' resume':' back');
+    hint.hidden=false;
+    focus.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }
+  function write(s){
+    const n=edit===code?8:16;
+    text=s.slice(0,n);
+    el('KeyValue').textContent=edit===code?text.padEnd(n,'_').split('').join(' '):text||'Runner';
+  }
+  function finish(save){
+    const input=edit;
+    if(!input)return false;
+    if(save){input.value=text;input.oninput?.()}
+    edit=null;letters=[];keys.hidden=true;panel.removeAttribute('data-edit');rows=choices();
+    select(save&&input===code&&valid()?join:input);
+    return true;
+  }
+  function begin(input){
+    edit=input;
+    const isCode=input===code,grid=el('KeyGrid');
+    const alphabet=isCode?'ABCDEFGHJKLMNPQRSTUVWXYZ23456789':'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-.';
+    el('KeyLabel').textContent=isCode?'Room code':'Callsign';
+    grid.textContent='';letters=[];
+    for(const ch of alphabet){
+      const key=doc.createElement('button');key.textContent=ch===' '?'␣':ch;
+      if(ch===' ')key.setAttribute('aria-label','Space');
+      key.onclick=()=>{
+        write(text+ch);
+        if(isCode&&text.length===8)select(done);
+      };
+      grid.appendChild(key);
+      if(!letters.length||letters.at(-1).length===8)letters.push([]);
+      letters.at(-1).push(key);
+    }
+    panel.setAttribute('data-edit','');keys.hidden=false;
+    write(isCode?clean(input.value):input.value);rows=choices();select(home());
+  }
+  el('Erase').onclick=()=>write(text.slice(0,-1));
+  el('Clear').onclick=()=>write('');
+  done.onclick=()=>finish(true);
+  function move(d){
+    let r=rows.findIndex(row=>row.includes(focus));
+    if(r<0)return select(home());
+    let c=rows[r].indexOf(focus);
+    if(d<2){
+      const x=(c+.5)/rows[r].length;
+      r=(r+rows.length+(d===0?-1:1))%rows.length;
+      c=Math.floor(x*rows[r].length);
+    }else c=(c+rows[r].length+(d===2?-1:1))%rows[r].length;
+    select(rows[r][c]);
+  }
+  function press(key){
+    if(key===1){
+      if(edit)finish(false);
+      else if(options())hide();
+      else if(R.phase==='idle'||R.phase==='connecting')back.click();
+      else if(!back.disabled)select(back); // Leave/close requires confirmation.
+    }else if(key===2){
+      if(edit)el('Erase').click();
+    }else if(focus===name||focus===code)begin(focus);
+    else if(focus===join&&!valid())begin(code);
+    else focus?.click();
+  }
+  function reset(){
+    deactivate();previous=0;device=dir=-1;centered=false;
+  }
+  function poll(now){
+    frame=0;if(!visible())return;
+    frame=window.requestAnimationFrame(poll);
+    if(doc.hidden){reset();return}
+    let pads;
+    try{pads=window.navigator.getGamepads()}catch{reset();return}
+    let g;
+    for(const p of pads||[])if(p&&p.connected!==false&&p.buttons?.length>=16){
+      if(!g||p.index===device)g=p;
+    }
+    if(!g){if(device>=0)reset();return}
+    const down=i=>{const v=g.buttons[i];return v?.pressed||(+v?.value||+v||0)>.5};
+    const mask=(down(0)?1:0)|(down(1)?2:0)|(down(2)?4:0);
+    const x=g.axes?.[0]||0,y=g.axes?.[1]||0;
+    if(device!==g.index){
+      reset();device=g.index;previous=mask;
+      kind=/sony|playstation|dualshock|dualsense|054c/i.test(g.id)?'sony':/nintendo|switch|057e/i.test(g.id)?'switch':'';
+      if(mask)select(home());
+    }
+    if(Math.max(Math.abs(x),Math.abs(y))<.3)centered=true;
+    let d=down(12)?0:down(13)?1:down(14)?2:down(15)?3:-1;
+    if(d<0&&centered&&Math.max(Math.abs(x),Math.abs(y))>.62)d=Math.abs(x)>Math.abs(y)?x<0?2:3:y<0?0:1;
+    if(d>=0&&(dir!==d||now>=repeat)){
+      repeat=now+(dir!==d?380:125);
+      if(!focus)select(home());
+      move(d);
+    }
+    dir=d;
+    if(mask&&!previous){
+      if(!focus)select(home());
+      const k=mask&2?1:mask&4?2:0;
+      if(focus)held={key:k,target:focus};
+    }
+    const tap=held&&!(mask&(1<<held.key))?held:null;
+    previous=mask;
+    if(tap){held=null;if(focus===tap.target)press(tap.key)}
+  }
+  function sync(){
+    if(!visible()){
+      if(frame)window.cancelAnimationFrame(frame);
+      frame=0;screen='';edit=null;keys.hidden=true;panel.removeAttribute('data-edit');reset();return;
+    }
+    const next=R.phase+(report()?'-result':''),changed=next!==screen;
+    if(changed){screen=next;held=null;edit=null;keys.hidden=true;panel.removeAttribute('data-edit')}
+    rows=choices();
+    if(focus&&(changed||!rows.some(row=>row.includes(focus))))select(home());
+    if(!frame)frame=window.requestAnimationFrame(poll);
+  }
+  for(const event of ['pointerdown','keydown'])panel.addEventListener(event,deactivate);
+  return {sync,cancelEdit:()=>finish(false)};
 }
 function foundry(seed, roster, mode) {
   let rnd=seed>>>0;
