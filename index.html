@@ -414,7 +414,9 @@ summary{color:var(--ink);font-weight:600;cursor:pointer}
 #stage.in-touch #bswing.on{background-color:#ffd571;color:#241402}
 #stage.in-touch .opts .rng input{touch-action:none}
 #stage.in-touch #fps{display:none}
-#stage.in-touch #trr{pointer-events:auto}
+/* Empty HUD space passes drags to the playfield. Keep actual keys tappable. */
+#stage.in-touch #tr,#stage.in-touch #bar,#stage.in-touch #streaks{pointer-events:none}
+#stage.in-touch #tr button,#stage.in-touch #bar button,#stage.in-touch #streaks button{pointer-events:auto}
 #stage.in-touch #bpause{height:38px;width:38px}
 #stage.in-touch #bpack{min-height:38px}
 #stage.in-touch #foes{font-size:14px}
@@ -11093,7 +11095,7 @@ const IN = { mx: 0, mz: 0, lx: 0, ly: 0, mlx: 0, mly: 0, fire: [false, false], a
 // aim assist: 0 off, 1 light (the default), 2 strong
 // lv: the level for the touch screen and a controller. lvM: the level for a mouse, which starts off — a mouse aims by itself,
 // and a view that is pulled or slowed under it only gets in the hand's way. now(): the level for whatever is in use.
-const AA = { lv: 1, lvM: 0, t: null, fr: 1, chain: 0, inp: 0, mouse: false, now() { return this.mouse ? this.lvM : this.lv; } };
+const AA = { lv: 1, lvM: 0, t: null, fr: 1, chain: 0, inp: 0, lastDrag: -1, mouse: false, now() { return this.mouse ? this.lvM : this.lv; } };
 const AAL = [null,
   { cone: .13, coneA: .1, fire: .03, s0: 1.1, sF: 2.4, sA: 3.2, chain: 0, snap: 1.4, fr: .8, mag: .028, magA: .018, magR: .15 },
   { cone: .2, coneA: .15, fire: .05, s0: 2.1, sF: 4.4, sA: 6, chain: 8, snap: 1.8, fr: .66, mag: .052, magA: .032, magR: .22 }];
@@ -11403,12 +11405,15 @@ function aimAssist(dt) {
   AA.t = best; AA.focus = focus;
   // Keep free look steady while lining up a hook or simply exploring.
   if (!best || (touch && !engaged)) return;
+  // Keep the shot target available, but never steer against a manual swipe.
+  const weight = touch ? DDTouch.assistWeight(T - AA.lastDrag) : 1;
+  if (!weight) return;
   const dx = bx - ex, dy = by - ey, dz = bz - ez, eyw = angDiff(Math.atan2(-dx, -dz), P.yaw), ep = Math.atan2(dy, Math.hypot(dx, dz)) - P.pitch, ang = Math.hypot(eyw, ep);
   let s = (chain ? A.chain : ads ? A.sA : firing ? A.sF : A.s0) * (P.adsSnap > 0 ? A.snap : 1) * clamp(1.3 - ang / cone, .3, 1);
-  if (touch) s *= (1.24 + proximity * .62) * clamp((2.4 - AA.inp) / 1.4, 0, 1);
+  if (touch) s *= weight * (1.24 + proximity * .62) * clamp((2.4 - AA.inp) / 1.4, 0, 1);
   s /= 1 + AA.inp * (touch ? .85 : 1.3);
   const k = 1 - Math.exp(-s * dt); P.yaw += eyw * k; P.pitch = clamp(P.pitch + ep * k, -1.35, 1.35);
-  if (ang < .07) AA.fr = touch ? lerp(A.fr, 1, clamp(AA.inp - .5, 0, 1)) : A.fr;
+  if (ang < .07) AA.fr = touch ? lerp(1, A.fr, weight * clamp(1.5 - AA.inp, 0, 1)) : A.fr;
 }
 function firePlayer(h, wi) {
   touchShot=0;
@@ -12858,6 +12863,9 @@ const DDTouch = window.DDTouch = (() => {
   };
   const sat=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>(x=sat(x),x*x*(3-2*x));
+  // A thumb can be correcting by fractions of a pixel, with several render
+  // frames between reports. Pause camera pull, then blend it back at rest.
+  const assistWeight=idleSeconds=>smooth((idleSeconds-.16)/.14);
   function start(x,y,time) {return {x,y,t:time,vel:0,started:false}}
   function swipe(p,x,y,time,width,height,ads=0){
     const dx=x-p.x,dy=y-p.y,dist=Math.hypot(dx,dy);
@@ -12901,7 +12909,7 @@ const DDTouch = window.DDTouch = (() => {
     knob.style.transform='translate('+(p.ox+p.u*r-21)+'px,'+(p.oy-p.v*r-21)+'px)';
     base.classList.toggle('running',!!run);
   }
-  return {config,swipe,start,stick,steer,drawStick,level:()=>AA.lv};
+  return {config,swipe,start,stick,steer,drawStick,assistWeight,level:()=>AA.lv};
 })();
 
 // Names are local save slots. Keep the old anonymous locker intact when the
@@ -14002,27 +14010,70 @@ function hud(dt) {
 }
 
 // ---- input ----
-let fireBtn=false, mouseL=false, mouseR=false, noLock=false, jid=null, jx=0, jy=0, lid=null, fid=null, crDown=false,crT=0;
+let fireBtn=false, mouseL=false, mouseR=false, noLock=false, jid=null, jx=0, jy=0, crDown=false,crT=0;
 const K={},look=$('look'),joy=$('joy'),jb=$('jb'),jk=$('jk');
-const swipes=new Map();
+const swipes=new Map(),fireFingers=new Set();
 let joystick=null,touchShot=0;
 function captureFinger(el,e){
   try{el.setPointerCapture(e.pointerId)}catch{}
 }
 function beginPan(el,e){
   const p=DDTouch.start(pX(e),pY(e),e.timeStamp);
+  p.el=el;p.type=e.pointerType;
   swipes.set(e.pointerId,p);
   captureFinger(el,e);
 }
 function pan(e){
   const p=swipes.get(e.pointerId);if(!p||PAUSE.on||mode!=='play')return;
   const d=DDTouch.swipe(p,pX(e),pY(e),e.timeStamp,VIEW.w,VIEW.h,P.ads||0);
+  if(!d.dx&&!d.dy)return;
+  if(e.pointerType!=='mouse'){AA.lastDrag=T;AA.fr=1}
   IN.lx+=d.dx;IN.ly+=d.dy;
 }
+function releaseFinger(id,up){
+  if(id===jid){
+    jid=null;joystick=null;jx=jy=0;jb.hidden=jk.hidden=true;
+    return;
+  }
+  if(!swipes.delete(id))return;
+  if(fireFingers.delete(id)&&!fireFingers.size){
+    fireBtn=false;bf.classList.remove('on');
+    if(!up)touchShot=0;
+  }
+  if(id===swId){swId=null;hookUp()}
+  if(id===crId){
+    crId=null;
+    if(crDown&&up)IN.crouchP=true;
+    crDown=false;
+  }
+}
+const endFinger=e=>releaseFinger(e.pointerId,e.type==='pointerup');
+// Capture can fail on a phone. Dispatch a stray event by its original
+// contact even over another control or off the stage. A lifted ID is inert.
+function followFinger(e){
+  const owner=e.pointerId===jid?joy:swipes.get(e.pointerId)?.el;
+  if(!owner||owner===e.target)return;
+  if(e.type==='pointermove')owner.onpointermove(e);
+  else endFinger(e);
+}
+for(const event of ['pointermove','pointerup','pointercancel','lostpointercapture']){
+  addEventListener(event,followFinger,true);
+}
+// Recover from a missed release, without discarding another live thumb or
+// an already queued quick shot. The first touch starts a new contact group.
+addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse')return;
+  const fresh=e.pointerType==='touch'&&e.isPrimary;
+  if(jid!==null&&(jid===e.pointerId||(fresh&&joystick.type==='touch')))releaseFinger(jid,false);
+  for(const [id,p] of swipes){
+    if(id===e.pointerId||(fresh&&p.type==='touch'))releaseFinger(id,false);
+  }
+},true);
 function resetFingers(){
-  swipes.clear();joystick=null;touchShot=0;crDown=false;crId=null;
+  swipes.clear();fireFingers.clear();joystick=null;touchShot=0;crDown=false;crId=null;
+  AA.lastDrag=-1;AA.fr=1;
   IN.jumpP=IN.rollP=IN.crouchP=IN.proneP=IN.reloadP=IN.pickP=IN.knifeP=false;
-  jx=jy=0;fireBtn=false;fid=lid=jid=swId=null;
+  jx=jy=0;fireBtn=false;jid=swId=null;
   IN.lx=IN.ly=0;IN.fire[0]=IN.fire[1]=false;
   jb.hidden=jk.hidden=true;bf.classList.remove('on');
   if(swHeld)hookUp();
@@ -14064,13 +14115,13 @@ look.onpointerdown = e => {
     else grabMouse();
     return;
   }
-  if(lid!==null)return;
-  lid=e.pointerId;beginPan(look,e);
+  // Overlapping thumbs have independent origins, including during a regrip.
+  beginPan(look,e);
 };
 look.onpointermove = e => {
   if(e.pointerType==='mouse'){
     if (document.pointerLockElement===look||(noLock&&e.buttons))mouseLook(mvX(e),mvY(e));
-  } else if(e.pointerId===lid)pan(e);
+  } else pan(e);
 };
 look.onpointerup=look.onpointercancel=e=>{
   if(e.pointerType==='mouse'){
@@ -14078,13 +14129,14 @@ look.onpointerup=look.onpointercancel=e=>{
     if(e.button===1)hookUp();if(e.type==='pointercancel')mouseL=mouseR=false;
     return;
   }
-  if(e.pointerId===lid){lid=null;swipes.delete(e.pointerId)}
+  endFinger(e);
 };
 look.onlostpointercapture=e=>{if(e.pointerType!=='mouse')look.onpointerup(e)};
 joy.onpointerdown=e=>{
-  if(e.pointerType==='mouse'||jid!==null)return look.onpointerdown(e);
+  if(e.pointerType==='mouse')return look.onpointerdown(e);
+  if(jid!==null)return beginPan(joy,e);
   jid=e.pointerId;captureFinger(joy,e);
-  joystick=DDTouch.stick(...rel(e));
+  joystick=DDTouch.stick(...rel(e));joystick.type=e.pointerType;
   DDTouch.drawStick(joystick,jb,jk,false);
 };
 joy.onpointermove=e=>{
@@ -14094,22 +14146,20 @@ joy.onpointermove=e=>{
   DDTouch.drawStick(p,jb,jk,p.run&&!P.adsOn);
 };
 joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{
-  if(e.pointerId!==jid)return look.onpointerup(e);
-  jid=null;joystick=null;jx=jy=0;jb.hidden=jk.hidden=true;
+  if(e.pointerType==='mouse')return look.onpointerup(e);
+  endFinger(e);
 };
 const bf=$('bfire');
 bf.onpointerdown=e=>{
-  e.preventDefault();if(fid!==null)return;
-  fid=e.pointerId;beginPan(bf,e);fireBtn=true;bf.classList.add('on');
+  e.preventDefault();
+  fireFingers.add(e.pointerId);beginPan(bf,e);
+  if(fireBtn)return;
+  fireBtn=true;bf.classList.add('on');
   // Keep a quick tap long enough for the weapon to come up from sprint.
   touchShot=e.pointerType!=='mouse'&&!P.safe ? .14 : 0;
 };
 bf.onpointermove=pan;
-bf.onpointerup=bf.onpointercancel=bf.onlostpointercapture=e=>{
-  if(e.pointerId!==fid)return;
-  swipes.delete(fid);fid=null;fireBtn=false;bf.classList.remove('on');
-  if(e.type!=='pointerup')touchShot=0;
-};
+bf.onpointerup=bf.onpointercancel=bf.onlostpointercapture=endFinger;
 // A tap reels to the anchor. Hold on an overhead anchor to swing and
 // release to coast. Press again to disconnect or jump for a launch.
 let swHeld=false,swId=null;
@@ -14121,13 +14171,11 @@ function hookDown() {
 function hookUp(){swHeld=false;if(SW.man&&SW.st===2&&!SW.zip)hookRelease(0);SW.own=false;SW.man=false}
 const bsw=$('bswing');
 bsw.onpointerdown=e=>{
-  e.preventDefault();e.stopPropagation();if(swId!==null)return;
+  e.preventDefault();e.stopPropagation();if(swId!==null)return beginPan(bsw,e);
   swId=e.pointerId;beginPan(bsw,e);hookDown();
 };
 bsw.onpointermove=pan;
-bsw.onpointerup=bsw.onpointercancel=bsw.onlostpointercapture=e=>{
-  if(e.pointerId===swId){swipes.delete(swId);swId=null;hookUp()}
-};
+bsw.onpointerup=bsw.onpointercancel=bsw.onlostpointercapture=endFinger;
 const tap = (id, fn) => { $(id).onpointerdown = e => { e.preventDefault(); e.stopPropagation(); fn(e); }; };
 function toggleView() { if (mode !== 'play') return; P.view = P.view === 3 ? 1 : 3; $('bview').textContent = P.view === 3 ? '3rd person' : '1st person'; }
 tap('bads', () => { P.adsOn = !P.adsOn; }); tap('brel', () => { IN.reloadP = true; }); tap('bjump', () => { IN.jumpP = true; }); tap('broll', () => { IN.rollP = true; });
@@ -14138,21 +14186,16 @@ for(const id of ['bads','bjump','broll','brel','bknife']){
   const b=$(id),press=b.onpointerdown;
   b.onpointerdown=e=>{press(e);if(e.pointerType!=='mouse')beginPan(b,e)};
   b.onpointermove=pan;
-  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>swipes.delete(e.pointerId);
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=endFinger;
 }
 let crId=null;
 const bcr = $('bcrouch');
 bcr.onpointerdown=e=>{
-  e.preventDefault();e.stopPropagation();if(crId!==null)return;
+  e.preventDefault();e.stopPropagation();if(crId!==null)return beginPan(bcr,e);
   crDown=true;crId=e.pointerId;crT=0;beginPan(bcr,e);
 };
 bcr.onpointermove=pan;
-bcr.onpointerup=bcr.onpointercancel=bcr.onlostpointercapture=e=>{
-  if(e.pointerId!==crId)return;
-  swipes.delete(crId);crId=null;
-  if(crDown&&e.type==='pointerup')IN.crouchP=true;
-  crDown=false;
-};
+bcr.onpointerup=bcr.onpointercancel=bcr.onlostpointercapture=endFinger;
 addEventListener('keydown', e => {
   if(e.target?.tagName==='INPUT'&&e.target.type!=='range')return;
   if (e.code === 'BracketLeft' || e.code === 'BracketRight') { if (mode === 'play' || mode === 'menu') { setInput('kbm'); mouseSpeed(SET.msens + (e.code === 'BracketRight' ? .05 : -.05), true); } return; }   // these two may repeat
@@ -14533,7 +14576,8 @@ function padPoll(dt) {
   // a stick wakes the controller when it is pushed well over and is moving: one that only sits where it was does not
   let mv = 0; for (let i = 0; i < 4; i++) { const v = g ? +g.axes[i] || 0 : 0; mv += Math.abs(v - PAD.ax[i]); PAD.ax[i] = v; }
   if (mv > .015 && (Math.hypot(PAD.lx, PAD.ly) > .5 || Math.hypot(PAD.rx, PAD.ry) > .5)) act = true;
-  if (act) setInput('pad');
+  // A connected stick must not clear a live thumb gesture mid-swipe.
+  if (act && !touchInUse()) setInput('pad');
   if (changed) { padTexts(); optSync(); hintBuild(); if (fresh && mode === 'play' && !PAUSE.on) toast('Controller connected', 2); }
 }
 // a pulse of vibration, where the controller and the browser have it
@@ -14558,8 +14602,11 @@ function padNextGun(h) {
 // would the reload button do anything just now?
 function padCanReload() { for (const w of P.wi) if (w && w.rl <= 0 && w.mag < w.d.mag && w.res > 0) return true; return false; }
 // ---- in the raid ----
+function touchInUse(){
+  return INP.mode==='touch' && (jid!==null || swipes.size>0);
+}
 function padPlay(dt, dual) {
-  if (!PAD.on) { PAD.ramp = 0; return; }
+  if (!PAD.on || touchInUse()) { PAD.ramp = 0; return; }
   IN.mx += PAD.lx; IN.mz -= PAD.ly;
   // looking: gentle near the middle of the stick for fine aim, quick at the rim, and quicker still once it has been held hard over
   const m = Math.hypot(PAD.rx, PAD.ry);
@@ -18212,10 +18259,10 @@ function foundry(seed, roster, mode) {
 }
 // Local touch input only. Angles are in radians, time in seconds. The host
 // still resolves the actual shot against current cover and moving bodies.
-function foundryAssist(w,self,yaw,pitch,dt,level,ads,fire,swipeSpeed=0){
+function foundryAssist(w,self,yaw,pitch,dt,level,ads,fire,swipeSpeed=0,weight=1){
   const out={yaw,pitch,friction:1};
   if(!self?.hp||!level||!(ads||fire)||w.done||!(dt>0)||!Number.isFinite(swipeSpeed))return out;
-  const strong=level>=2, control=Math.min(1,Math.max(0,(1.8-Math.abs(swipeSpeed))/1.5));
+  const strong=level>=2, control=weight*Math.min(1,Math.max(0,(1.8-Math.abs(swipeSpeed))/1.5));
   if(!control)return out;
   let best=1,dx=0,dy=0;
   for(const a of w.all){
@@ -18302,7 +18349,7 @@ function raidControls(el,ui,initialYaw,self,w){
  hud();
  let yaw=initialYaw,pitch=0,jump=0,reload=false,knife=false,tap=false,ads=false,locked=false,dead=false;
  const gestures=W.DDTouch;
- let usingTouch=false,speed=0,friction=1,speedAt=-1000;
+ let usingTouch=false,speed=0,speedAt=-1000;
  const bar=D.createElement('div');
  bar.className='dd-touchpads';
  bar.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:45;user-select:none';
@@ -18323,7 +18370,7 @@ function raidControls(el,ui,initialYaw,self,w){
  bar.hidden=!W.matchMedia('(any-pointer:coarse)').matches;
  const old=el.style.touchAction;el.style.touchAction='none';
  function clear(){
-  slot=null;keys.clear();pts.clear();speed=0;friction=1;stick.hidden=nub.hidden=true;reload=knife=tap=ads=false;aim.style.background=''
+  slot=null;keys.clear();pts.clear();speed=0;speedAt=-1000;stick.hidden=nub.hidden=true;reload=knife=tap=ads=false;aim.style.background=''
  }
  function bind(name,fn){
   W.addEventListener(name,fn,{capture:true,passive:false});off.push(()=>W.removeEventListener(name,fn,true))
@@ -18354,6 +18401,16 @@ function raidControls(el,ui,initialYaw,self,w){
   stop(e);
   if(e.type==='pointerdown'){
    usingTouch=!m;
+   // A new primary touch means the OS ended the previous touch group,
+   // even if it omitted pointerup. Keep legitimate taps and toggled ADS.
+   if(!m){
+    for(const [key,point] of pts){
+     if(key!==id&&!(e.isPrimary&&point.type===e.pointerType))continue;
+     if(point.k==='move')stick.hidden=nub.hidden=true;
+     if(point.k==='fire')tap=false;
+     pts.delete(key);
+    }
+   }
    if(e.target.dataset?.slot!==undefined){
     request(Number(e.target.dataset.slot));return;
    }
@@ -18365,7 +18422,7 @@ function raidControls(el,ui,initialYaw,self,w){
     bar.hidden=false;
     const k=e.target.dataset?.pad||(x<el.clientWidth*.44&&y>el.clientHeight*.28&&!has('move')?'move':'look');
     const point=k==='move'?gestures.stick(x,y):gestures.start(x,y,e.timeStamp);
-    point.k=k;pts.set(id,point);
+    point.k=k;point.type=e.pointerType;pts.set(id,point);
     if(k==='move')gestures.drawStick(point,stick,nub,false);
     if(k==='fire')tap=true;
     if(k==='aim'){ads=!ads;aim.style.background=ads?'#a0671b':''}
@@ -18386,8 +18443,9 @@ function raidControls(el,ui,initialYaw,self,w){
    }else if(p&&!m){
     const ads=aiming();
     const a=gestures.swipe(p,x,y,e.timeStamp,el.clientWidth,el.clientHeight,+ads);
+    if(!a.dx&&!a.dy)return;
     speedAt=performance.now();speed=a.speed;
-    const scale=gestures.config.look*(ads?.58*gestures.config.aim:1)*(speed>1.8?1:friction);
+    const scale=gestures.config.look*(ads?.58*gestures.config.aim:1);
     yaw-=a.dx*scale;pitch=Math.max(-1.48,Math.min(1.48,pitch-a.dy*scale));
    }
   }else{
@@ -18418,8 +18476,9 @@ function raidControls(el,ui,initialYaw,self,w){
   yaw+=(key('ArrowLeft')-key('ArrowRight'))*s;
   pitch=Math.max(-1.48,Math.min(1.48,pitch+(key('ArrowUp')-key('ArrowDown'))*s));
   if(usingTouch&&!ui.visible()&&elapsed>.01){
-    const a=foundryAssist(w,self,yaw,pitch,elapsed/1000,gestures.level(),aiming(),tap||has('fire'),speed*Math.exp(-Math.max(0,t-speedAt)/42));
-    yaw=a.yaw;pitch=a.pitch;friction=a.friction;
+    const idle=Math.max(0,t-speedAt);
+    const a=foundryAssist(w,self,yaw,pitch,elapsed/1000,gestures.level(),aiming(),tap||has('fire'),speed*Math.exp(-idle/42),gestures.assistWeight(idle/1000));
+    yaw=a.yaw;pitch=a.pitch;
   }
   return {yaw,pitch,aim:aiming()}
  }
